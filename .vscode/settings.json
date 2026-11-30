@@ -1,5 +1,6 @@
 {
     "cSpell.words": [
         "Expresso"
-    ]
+    ],
+    "dotnet.defaultSolution": "DynamicExpresso.sln"
 }
