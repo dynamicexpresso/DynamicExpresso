@@ -3,7 +3,7 @@
 [![NuGet version](https://badge.fury.io/nu/DynamicExpresso.Core.svg)](http://badge.fury.io/nu/DynamicExpresso.Core)
 [![.NET CI](https://github.com/dynamicexpresso/DynamicExpresso/actions/workflows/ci.yml/badge.svg)](https://github.com/dynamicexpresso/DynamicExpresso/actions/workflows/ci.yml)
 
-Supported platforms: .NET Core 3.1, .NET Core 5.0 and above, .NET 4.6.2
+Supported platforms: .NET Core 3.1, .NET 5.0 and above (including .NET 10), .NET Framework 4.6.2
 
 Dynamic Expresso is an interpreter for simple C# statements written in .NET Standard 2.0.
 Dynamic Expresso embeds its own parsing logic, really interprets C# statements by converting it to .NET lambda expressions or delegates.
@@ -55,8 +55,7 @@ Source code and symbols (.pdb files) for debugging are available on [Symbol Sour
 - Ability to discover identifiers (variables, types, parameters) of a given expression
 - Small footprint, generated expressions are managed classes, can be unloaded and can be executed in a single appdomain
 - Easy to use and deploy, it is all contained in a single assembly without other external dependencies
-- Written in .NET Standard 2.0
-	- Build available for .NET 4.6.1 and .NET Core 2.0
+- Written in .NET Standard 2.0; tested on .NET 8, 9, 10, and .NET Framework 4.6.2
 - Open source (MIT license)
 
 ### Return value
