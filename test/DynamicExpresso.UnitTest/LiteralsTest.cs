@@ -89,6 +89,41 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Numeric_Literals_Exponent_With_Suffix()
+		{
+			var target = new Interpreter();
+
+			Assert.That(target.Eval("1e3f"), Is.EqualTo(1e3f));
+			Assert.That(target.Eval("1.5E+2F"), Is.EqualTo(1.5E+2F));
+			Assert.That(target.Eval(".5e1f"), Is.EqualTo(.5e1f));
+			Assert.That(target.Eval("1e3m"), Is.EqualTo(1e3m));
+			Assert.That(target.Eval("2.5e-3M"), Is.EqualTo(2.5e-3M));
+			Assert.That(target.Eval(".5e1m"), Is.EqualTo(.5e1m));
+			Assert.That(target.Eval("1e3d"), Is.EqualTo(1e3d));
+			Assert.That(target.Eval("1e3f"), Is.InstanceOf<float>());
+			Assert.That(target.Eval("1e3m"), Is.InstanceOf<decimal>());
+
+			// d suffix after a leading dot
+			Assert.That(target.Eval(".5d"), Is.EqualTo(.5d));
+			Assert.That(target.Eval(".5D"), Is.EqualTo(.5D));
+			Assert.That(target.Eval(".5e1d"), Is.EqualTo(.5e1d));
+		}
+
+		[Test]
+		public void Numeric_Literals_Exponent_DefaultSingle_And_DefaultDecimal()
+		{
+			var single = new Interpreter().SetDefaultNumberType(DefaultNumberType.Single);
+			Assert.That(single.Eval("1e3"), Is.EqualTo(1e3f));
+			Assert.That(single.Eval("2.5e-3"), Is.EqualTo(2.5e-3f));
+			Assert.That(single.Eval("1e3"), Is.InstanceOf<float>());
+
+			var dec = new Interpreter().SetDefaultNumberType(DefaultNumberType.Decimal);
+			Assert.That(dec.Eval("1e3"), Is.EqualTo(1e3m));
+			Assert.That(dec.Eval("2.5e-3"), Is.EqualTo(2.5e-3m));
+			Assert.That(dec.Eval("1e3"), Is.InstanceOf<decimal>());
+		}
+
+		[Test]
 		public void Numeric_Literals_DefaultLong()
 		{
 			var target = new Interpreter();
