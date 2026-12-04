@@ -49,6 +49,9 @@ namespace DynamicExpresso.Parsing
 
 		private readonly DefaultNumberType _defaultNumberType;
 
+		// integer literals parsed from the expression text, used for implicit constant conversions
+		private readonly HashSet<Expression> _integerLiterals = new HashSet<Expression>();
+
 		private Parser(ParserArguments arguments)
 		{
 			_arguments = arguments;
@@ -928,13 +931,13 @@ namespace DynamicExpresso.Parsing
 				NextToken();
 
 				if (!isUnsigned && !isLong && value <= int.MaxValue)
-					return CreateLiteral((int)value);
+					return CreateIntegerLiteral((int)value);
 				if (!isLong && value <= uint.MaxValue)
-					return CreateLiteral((uint)value);
+					return CreateIntegerLiteral((uint)value);
 				if (!isUnsigned && value <= long.MaxValue)
-					return CreateLiteral((long)value);
+					return CreateIntegerLiteral((long)value);
 
-				return CreateLiteral(value);
+				return CreateIntegerLiteral(value);
 			}
 			else
 			{
@@ -944,10 +947,43 @@ namespace DynamicExpresso.Parsing
 				NextToken();
 
 				if (!isLong && value >= int.MinValue && value <= int.MaxValue)
-					return CreateLiteral((int)value);
+					return CreateIntegerLiteral((int)value);
 
-				return CreateLiteral(value);
+				return CreateIntegerLiteral(value);
 			}
+		}
+
+		private Expression CreateIntegerLiteral(object value)
+		{
+			var expr = CreateLiteral(value);
+			_integerLiterals.Add(expr);
+			return expr;
+		}
+
+		/// <summary>
+		/// C# implicit constant expression conversion: a non-negative int literal
+		/// converts to uint or ulong, a non-negative long literal converts to ulong.
+		/// </summary>
+		private Expression PromoteIntegerLiteral(Expression expr, Type otherOperandType)
+		{
+			if (!_integerLiterals.Contains(expr))
+				return expr;
+
+			var targetType = Nullable.GetUnderlyingType(otherOperandType) ?? otherOperandType;
+			var value = ((ConstantExpression)expr).Value;
+			if (value is int intValue && intValue >= 0)
+			{
+				if (targetType == typeof(uint))
+					return Expression.Constant((uint)intValue);
+				if (targetType == typeof(ulong))
+					return Expression.Constant((ulong)intValue);
+			}
+			else if (value is long longValue && longValue >= 0 && targetType == typeof(ulong))
+			{
+				return Expression.Constant((ulong)longValue);
+			}
+
+			return expr;
 		}
 
 		private Expression ParseRealLiteral()
@@ -1141,6 +1177,10 @@ namespace DynamicExpresso.Parsing
 
 			if (test.Type != typeof(bool))
 				throw ParseException.Create(errorPos, ErrorMessages.FirstExprMustBeBool);
+
+			expr1 = PromoteIntegerLiteral(expr1, expr2.Type);
+			expr2 = PromoteIntegerLiteral(expr2, expr1.Type);
+
 			if (expr1.Type != expr2.Type)
 			{
 				var expr1As2 = expr2 != ParserConstants.NullLiteralExpression ? ExpressionUtils.PromoteExpression(expr1, expr2.Type) : null;
@@ -1925,6 +1965,13 @@ namespace DynamicExpresso.Parsing
 
 		private void CheckAndPromoteOperands(MethodBase[] binarySignatures, ref Expression left, ref Expression right)
 		{
+			// the right operand of a shift is always int
+			if (binarySignatures != ParseSignatures.ShiftSignatures)
+			{
+				left = PromoteIntegerLiteral(left, right.Type);
+				right = PromoteIntegerLiteral(right, left.Type);
+			}
+
 			// if one of the operands is the nullable version of the other, promote the non-nullablte to the nullable version
 			if (TypeUtils.TryGetNonNullableType(left.Type, out var nonNullableLeftType) && nonNullableLeftType == right.Type)
 				right = GenerateNullableTypeConversion(right);

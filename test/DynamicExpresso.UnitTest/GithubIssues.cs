@@ -668,6 +668,34 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void GitHub_Issue_247()
+		{
+			var interpreter = new Interpreter();
+
+			// a non-negative int or long literal converts to uint/ulong, like in C#
+			Assert.That(interpreter.Eval("10ul + 20"), Is.EqualTo(10ul + 20));
+			Assert.That(interpreter.Eval("20 * 10ul"), Is.EqualTo(20 * 10ul));
+			Assert.That(interpreter.Eval("10ul - 5000000000"), Is.EqualTo(unchecked(10ul - 5000000000)));
+			Assert.That(interpreter.Eval("49ul == 49"), Is.EqualTo(49ul == 49));
+			Assert.That(interpreter.Eval("5u + 20"), Is.EqualTo(5u + 20));
+			Assert.That(interpreter.Eval("8u & 34"), Is.EqualTo(8u & 34));
+			Assert.That(interpreter.Eval("10ul >> 1"), Is.EqualTo(10ul >> 1));
+			Assert.That(interpreter.Eval("true ? 0 : 5u"), Is.EqualTo(true ? 0 : 5u));
+
+			interpreter.SetVariable("x", 10ul, typeof(ulong?));
+			Assert.That(interpreter.Eval("x + 20"), Is.EqualTo(30ul));
+			Assert.That(interpreter.Parse("x + 20").ReturnType, Is.EqualTo(typeof(ulong?)));
+
+			// a negative literal doesn't convert
+			Assert.That(interpreter.Eval("5u + -1"), Is.EqualTo(5u + -1));
+			Assert.Throws<ParseException>(() => interpreter.Eval("10ul + -1"));
+
+			// neither does a variable: in C#, ulong + int is ambiguous
+			interpreter.SetVariable("y", 20);
+			Assert.Throws<ParseException>(() => interpreter.Eval("10ul + y"));
+		}
+
+		[Test]
 		public void GitHub_Issue_261()
 		{
 			var target = new Interpreter();
