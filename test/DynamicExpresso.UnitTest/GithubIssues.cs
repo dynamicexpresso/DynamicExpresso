@@ -678,6 +678,7 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(interpreter.Eval("10ul - 5000000000"), Is.EqualTo(unchecked(10ul - 5000000000)));
 			Assert.That(interpreter.Eval("49ul == 49"), Is.EqualTo(49ul == 49));
 			Assert.That(interpreter.Eval("5u + 20"), Is.EqualTo(5u + 20));
+			Assert.That(interpreter.Parse("5u + 20").ReturnType, Is.EqualTo(typeof(uint)));
 			Assert.That(interpreter.Eval("8u & 34"), Is.EqualTo(8u & 34));
 			Assert.That(interpreter.Eval("10ul >> 1"), Is.EqualTo(10ul >> 1));
 			Assert.That(interpreter.Eval("true ? 0 : 5u"), Is.EqualTo(true ? 0 : 5u));
@@ -688,11 +689,28 @@ namespace DynamicExpresso.UnitTest
 
 			// a negative literal doesn't convert
 			Assert.That(interpreter.Eval("5u + -1"), Is.EqualTo(5u + -1));
+			Assert.That(interpreter.Parse("5u + -1").ReturnType, Is.EqualTo(typeof(long)));
 			Assert.Throws<ParseException>(() => interpreter.Eval("10ul + -1"));
 
 			// neither does a variable: in C#, ulong + int is ambiguous
 			interpreter.SetVariable("y", 20);
 			Assert.Throws<ParseException>(() => interpreter.Eval("10ul + y"));
+		}
+
+		[Test]
+		public void NegatedUnsignedZeroPreservesResultType()
+		{
+			var interpreter = new Interpreter();
+
+			Assert.That(interpreter.Parse("0u + -0u").ReturnType, Is.EqualTo(typeof(long)));
+		}
+
+		[Test]
+		public void NegatedUnsignedZeroDoesNotCauseUnsignedWraparound()
+		{
+			var interpreter = new Interpreter();
+
+			Assert.That(interpreter.Eval("0u - -0u - 1"), Is.EqualTo(-1L));
 		}
 
 		[Test]

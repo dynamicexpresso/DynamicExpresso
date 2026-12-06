@@ -946,7 +946,8 @@ namespace DynamicExpresso.Parsing
 
 				NextToken();
 
-				if (!isLong && value >= int.MinValue && value <= int.MaxValue)
+				// in C#, negating a uint gives a long
+				if (!isUnsigned && !isLong && value >= int.MinValue && value <= int.MaxValue)
 					return CreateIntegerLiteral((int)value);
 
 				return CreateIntegerLiteral(value);
