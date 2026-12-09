@@ -311,7 +311,7 @@ namespace DynamicExpresso.Parsing
 			{
 				NextToken();
 				var right = ParseLogicalXor();
-				CheckAndPromoteOperands(ParseSignatures.LogicalSignatures, ref left, ref right);
+				CheckAndPromoteOperands(ParseSignatures.BitwiseSignatures, ref left, ref right);
 				left = GenerateBinary(ExpressionType.Or, left, right);
 			}
 			return left;
@@ -325,7 +325,7 @@ namespace DynamicExpresso.Parsing
 			{
 				NextToken();
 				var right = ParseLogicalAnd();
-				CheckAndPromoteOperands(ParseSignatures.LogicalSignatures, ref left, ref right);
+				CheckAndPromoteOperands(ParseSignatures.BitwiseSignatures, ref left, ref right);
 				left = GenerateBinary(ExpressionType.ExclusiveOr, left, right);
 			}
 			return left;
@@ -339,7 +339,7 @@ namespace DynamicExpresso.Parsing
 			{
 				NextToken();
 				var right = ParseComparison();
-				CheckAndPromoteOperands(ParseSignatures.LogicalSignatures, ref left, ref right);
+				CheckAndPromoteOperands(ParseSignatures.BitwiseSignatures, ref left, ref right);
 				left = GenerateBinary(ExpressionType.And, left, right);
 			}
 			return left;

@@ -104,7 +104,7 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(target.Eval("a ^ b"), Is.EqualTo(a ^ b));
 		}
 
-		[Test, Ignore("Current operator resolution doesn't lift int to uint")]
+		[Test]
 		public void Bitwise_operations_uint_int()
 		{
 			var target = new Interpreter();
@@ -120,6 +120,39 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(target.Eval<uint>("x & 4"), Is.EqualTo(x & 4));
 			Assert.That(target.Eval<uint>("x | 4"), Is.EqualTo(x | 4));
 			Assert.That(target.Eval<uint>("x ^ 4"), Is.EqualTo(x ^ 4));
+		}
+
+		[Test]
+		public void Bitwise_operations_mixed_integer_types()
+		{
+			var target = new Interpreter();
+
+			// operands are promoted like the arithmetic operators, as in C#
+			Assert.That(target.Eval("5 & 3L"), Is.EqualTo(5 & 3L));
+			Assert.That(target.Eval("5L | 3"), Is.EqualTo(5L | 3));
+			Assert.That(target.Eval("5 ^ 3L"), Is.EqualTo(5 ^ 3L));
+			Assert.That(target.Eval("5u & 3L"), Is.EqualTo(5u & 3L));
+			Assert.That(target.Eval("5ul | 3u"), Is.EqualTo(5ul | 3u));
+			Assert.That(target.Eval("5L ^ 3u"), Is.EqualTo(5L ^ 3u));
+			Assert.That(target.Eval("4294967296 & 1u"), Is.EqualTo(4294967296 & 1u));
+
+			target.SetVariable("b", (byte)0b_1100);
+			target.SetVariable("s", (short)0b_1010);
+			target.SetVariable("i", 0b_0110);
+			target.SetVariable("l", 0b_0011L);
+			target.SetVariable("n", (int?)0b_0101);
+
+			Assert.That(target.Eval("b & s"), Is.EqualTo((byte)0b_1100 & (short)0b_1010));
+			Assert.That(target.Parse("b & s").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Eval("s | l"), Is.EqualTo((short)0b_1010 | 0b_0011L));
+			Assert.That(target.Parse("s | l").ReturnType, Is.EqualTo(typeof(long)));
+			Assert.That(target.Eval("i ^ l"), Is.EqualTo(0b_0110 ^ 0b_0011L));
+			Assert.That(target.Eval("n & l"), Is.EqualTo((int?)0b_0101 & 0b_0011L));
+			Assert.That(target.Parse("n & l").ReturnType, Is.EqualTo(typeof(long?)));
+
+			// boolean operands are unchanged
+			Assert.That(target.Eval("true & false"), Is.False);
+			Assert.That(target.Eval("(bool?)true | false"), Is.EqualTo((bool?)true));
 		}
 
 		[Test]
