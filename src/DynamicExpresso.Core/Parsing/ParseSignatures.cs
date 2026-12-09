@@ -43,6 +43,21 @@ namespace DynamicExpresso.Parsing
 		});
 
 		/// <summary>
+		/// Signatures for the binary bitwise operators &amp;, | and ^.
+		/// </summary>
+		public static MethodBase[] BitwiseSignatures = LogicalSignatures.Concat(MakeBinarySignatures(new[]
+		{
+			(typeof(int),    typeof(int)   ),
+			(typeof(uint),   typeof(uint)  ),
+			(typeof(long),   typeof(long)  ),
+			(typeof(ulong),  typeof(ulong) ),
+			(typeof(int?),   typeof(int?)  ),
+			(typeof(uint?),  typeof(uint?) ),
+			(typeof(long?),  typeof(long?) ),
+			(typeof(ulong?), typeof(ulong?)),
+		})).ToArray();
+
+		/// <summary>
 		/// Signatures for the binary arithmetic operators.
 		/// </summary>
 		public static MethodBase[] ArithmeticSignatures = MakeBinarySignatures(new[]
