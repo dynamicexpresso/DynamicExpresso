@@ -111,7 +111,7 @@ namespace DynamicExpresso.UnitTest
 			var target = new Interpreter();
 
 			Assert.Throws<ParseException>(() => target.Eval("1+1*"));
-			Assert.Throws<ParseException>(() => target.Eval("1+1*'a'"));
+			Assert.Throws<ParseException>(() => target.Eval("1+1*true"));
 		}
 
 		[Test]

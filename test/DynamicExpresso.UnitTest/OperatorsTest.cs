@@ -156,6 +156,42 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Char_operands_are_promoted_to_numeric_types()
+		{
+			var target = new Interpreter();
+
+			// char converts implicitly to ushort, int, uint, long, ulong, float, double and decimal, as in C#
+			Assert.That(target.Eval("'a' + 'b'"), Is.EqualTo('a' + 'b'));
+			Assert.That(target.Eval("'b' - 'a'"), Is.EqualTo('b' - 'a'));
+			Assert.That(target.Eval("'a' * 2"), Is.EqualTo('a' * 2));
+			Assert.That(target.Eval("1 + 'a'"), Is.EqualTo(1 + 'a'));
+			Assert.That(target.Eval("'a' + 1L"), Is.EqualTo('a' + 1L));
+			Assert.That(target.Eval("'a' + 1.5"), Is.EqualTo('a' + 1.5));
+			Assert.That(target.Eval("'a' & 1"), Is.EqualTo('a' & 1));
+			Assert.That(target.Eval("'a' << 1"), Is.EqualTo('a' << 1));
+			Assert.That(target.Eval("-'a'"), Is.EqualTo(-'a'));
+			Assert.That(target.Eval("~'a'"), Is.EqualTo(~'a'));
+			Assert.That(target.Eval("'a' == 97"), Is.True);
+			Assert.That(target.Eval("'a' < 98"), Is.True);
+			Assert.That(target.Eval("Math.Abs('a')"), Is.EqualTo(Math.Abs('a')));
+
+			target.SetVariable("c", 'x');
+			target.SetVariable("n", (char?)'x');
+
+			Assert.That(target.Eval("c - 'a'"), Is.EqualTo('x' - 'a'));
+			Assert.That(target.Parse("c - 'a'").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Eval("n + 1"), Is.EqualTo((char?)'x' + 1));
+			Assert.That(target.Parse("n + 1").ReturnType, Is.EqualTo(typeof(int?)));
+
+			// char operations that already worked are unchanged
+			Assert.That(target.Eval("c == 'x'"), Is.True);
+			Assert.That(target.Eval("'a' < 'b'"), Is.True);
+			Assert.That(target.Eval("\"ab\" + c"), Is.EqualTo("abx"));
+			Assert.That(target.Eval("\"abc\".IndexOf('b')"), Is.EqualTo(1));
+			Assert.That(target.Eval("new string(c, 3)"), Is.EqualTo("xxx"));
+		}
+
+		[Test]
 		public void Unary_Cast_Operator()
 		{
 			var target = new Interpreter();
