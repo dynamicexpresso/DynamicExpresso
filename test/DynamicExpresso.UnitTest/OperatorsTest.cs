@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq.Expressions;
 using System.Reflection;
 using DynamicExpresso.Exceptions;
@@ -753,12 +754,12 @@ namespace DynamicExpresso.UnitTest
 
 			public static bool operator ==(StructWithOverloadedBinaryOperators instance, string value)
 			{
-				return instance._value.ToString().Equals(value);
+				return instance._value.ToString(CultureInfo.InvariantCulture).Equals(value);
 			}
 
 			public static bool operator !=(StructWithOverloadedBinaryOperators instance, string value)
 			{
-				return !instance._value.ToString().Equals(value);
+				return !instance._value.ToString(CultureInfo.InvariantCulture).Equals(value);
 			}
 
 			public static StructWithOverloadedBinaryOperators operator +(StructWithOverloadedBinaryOperators left, StructWithOverloadedBinaryOperators right)
@@ -827,7 +828,7 @@ namespace DynamicExpresso.UnitTest
 			public static bool operator ==(ClassWithOverloadedBinaryOperators instance, string value)
 			{
 				return ReferenceEquals(instance, null) == false
-				       && instance._value.ToString().Equals(value);
+				       && instance._value.ToString(CultureInfo.InvariantCulture).Equals(value);
 			}
 
 			public static bool operator !=(ClassWithOverloadedBinaryOperators instance, string value)
@@ -835,7 +836,7 @@ namespace DynamicExpresso.UnitTest
 				if (ReferenceEquals(instance, null))
 					return value != null;
 
-				return !instance._value.ToString().Equals(value);
+				return !instance._value.ToString(CultureInfo.InvariantCulture).Equals(value);
 			}
 
 			public static ClassWithOverloadedBinaryOperators operator +(ClassWithOverloadedBinaryOperators left, ClassWithOverloadedBinaryOperators right)

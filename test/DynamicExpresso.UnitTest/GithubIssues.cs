@@ -176,6 +176,7 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		[SetUICulture("en-US")]
 		public void GitHub_Issue_159_ambiguous_call()
 		{
 			Func<double?, int> f1 = d => 1;
