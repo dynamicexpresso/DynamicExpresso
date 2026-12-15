@@ -65,6 +65,7 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		[SetUICulture("en-US")]
 		public void TryParse_an_invalid_expression_unknown_identifier_x()
 		{
 			var target = new Interpreter();

@@ -270,6 +270,7 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		[SetUICulture("en-US")]
 		public void Ctor_NewListCantFindAddMethod()
 		{
 			var target = new Interpreter();
