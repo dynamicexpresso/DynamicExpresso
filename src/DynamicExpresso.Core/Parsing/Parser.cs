@@ -593,7 +593,7 @@ namespace DynamicExpresso.Parsing
 				}
 				else if (op.id == TokenId.Plus)
 				{
-
+					CheckAndPromoteOperand(ParseSignatures.UnaryPlusSignatures, ref expr);
 				}
 				else if (op.id == TokenId.Exclamation)
 				{

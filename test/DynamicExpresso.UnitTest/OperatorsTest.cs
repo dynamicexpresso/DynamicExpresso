@@ -45,6 +45,39 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Unary_Operators_Promote_Like_CSharp()
+		{
+			var target = new Interpreter();
+			target.SetVariable("b", (byte)3);
+			target.SetVariable("s", (short)-4);
+			target.SetVariable("c", 'a');
+			target.SetVariable("u", 5u);
+			target.SetVariable("nu", (uint?)5u);
+
+			// unary + promotes byte, sbyte, short, ushort and char to int
+			Assert.That(target.Eval("+b"), Is.EqualTo(+(byte)3));
+			Assert.That(target.Parse("+b").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Eval("+s"), Is.EqualTo(+(short)-4));
+			Assert.That(target.Parse("+s").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Eval("+c"), Is.EqualTo(+'a'));
+			Assert.That(target.Parse("+c").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Parse("+(ushort)5").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Parse("+(sbyte)5").ReturnType, Is.EqualTo(typeof(int)));
+			Assert.That(target.Parse("+u").ReturnType, Is.EqualTo(typeof(uint)));
+			Assert.That(target.Parse("+(byte?)3").ReturnType, Is.EqualTo(typeof(int?)));
+
+			// unary - on uint promotes to long
+			Assert.That(target.Eval("-u"), Is.EqualTo(-5L));
+			Assert.That(target.Parse("-u").ReturnType, Is.EqualTo(typeof(long)));
+			Assert.That(target.Eval("-(uint)4294967295"), Is.EqualTo(-4294967295L));
+			Assert.That(target.Eval("-nu"), Is.EqualTo((long?)-5));
+			Assert.That(target.Parse("-nu").ReturnType, Is.EqualTo(typeof(long?)));
+
+			// as in C#, there is no unary - for ulong
+			Assert.Throws<ParseException>(() => target.Eval("-(ulong)5"));
+		}
+
+		[Test]
 		public void Shift_Operators()
 		{
 			var target = new Interpreter();
