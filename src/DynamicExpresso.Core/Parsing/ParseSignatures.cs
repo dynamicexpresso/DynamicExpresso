@@ -118,11 +118,19 @@ namespace DynamicExpresso.Parsing
 		})).ToArray();
 
 		/// <summary>
-		/// Signatures for the unary - operators.
+		/// Signatures for the unary + operators.
 		/// </summary>
-		public static MethodBase[] NegationSignatures = MakeUnarySignatures(
+		public static MethodBase[] UnaryPlusSignatures = MakeUnarySignatures(
 			typeof(int), typeof(uint), typeof(long), typeof(ulong), typeof(float), typeof(double), typeof(decimal),
 			typeof(int?), typeof(uint?), typeof(long?), typeof(ulong?), typeof(float?), typeof(double?), typeof(decimal?)
+		);
+
+		/// <summary>
+		/// Signatures for the unary - operators. There is no unsigned negation: a uint operand is promoted to long.
+		/// </summary>
+		public static MethodBase[] NegationSignatures = MakeUnarySignatures(
+			typeof(int), typeof(long), typeof(float), typeof(double), typeof(decimal),
+			typeof(int?), typeof(long?), typeof(float?), typeof(double?), typeof(decimal?)
 		);
 
 		/// <summary>
