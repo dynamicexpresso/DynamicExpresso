@@ -154,6 +154,21 @@ namespace DynamicExpresso.Reflection
 							return true;
 					}
 					break;
+				case TypeCode.Char:
+					switch (tc)
+					{
+						case TypeCode.Char:
+						case TypeCode.UInt16:
+						case TypeCode.Int32:
+						case TypeCode.UInt32:
+						case TypeCode.Int64:
+						case TypeCode.UInt64:
+						case TypeCode.Single:
+						case TypeCode.Double:
+						case TypeCode.Decimal:
+							return true;
+					}
+					break;
 				case TypeCode.UInt16:
 					switch (tc)
 					{
