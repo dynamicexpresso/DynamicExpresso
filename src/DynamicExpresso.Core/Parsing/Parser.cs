@@ -124,7 +124,7 @@ namespace DynamicExpresso.Parsing
 				var startExpr = _parsePosition;
 
 				// decide where the lambda expression body ends:
-				// it's the first unmatched parenthesis, curly bracket, of comma
+				// it's the first unmatched parenthesis, square bracket, curly bracket, or comma
 				var parenCount = 0;
 				var inLambdaBody = true;
 				while (inLambdaBody)
@@ -132,9 +132,9 @@ namespace DynamicExpresso.Parsing
 					NextToken();
 					if (_token.id == TokenId.End)
 						inLambdaBody = false;
-					if (_token.id == TokenId.OpenParen || _token.id == TokenId.OpenCurlyBracket)
+					if (_token.id == TokenId.OpenParen || _token.id == TokenId.OpenBracket || _token.id == TokenId.OpenCurlyBracket)
 						parenCount++;
-					if (_token.id == TokenId.CloseParen || _token.id == TokenId.CloseCurlyBracket)
+					if (_token.id == TokenId.CloseParen || _token.id == TokenId.CloseBracket || _token.id == TokenId.CloseCurlyBracket)
 						parenCount--;
 
 					// lambda is a function parameter
