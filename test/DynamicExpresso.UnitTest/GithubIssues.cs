@@ -948,6 +948,36 @@ namespace DynamicExpresso.UnitTest
 			var result = interpreter.Eval<int>("MyValue ?? 10");
 			Assert.That(result, Is.EqualTo(10));
 		}
+
+		[Test]
+		public void Lambda_Issue_294()
+		{
+			var options = InterpreterOptions.Default | InterpreterOptions.LambdaExpressions;
+			var interpreter = new Interpreter(options);
+
+			var grids = new[] { new int[,] { { 1, 2 }, { 3, 4 } }, new int[,] { { 5, 6 }, { 7, 8 } } };
+			interpreter.SetVariable("grids", grids);
+
+			// the comma of a multi-dimensional indexer doesn't end the lambda body
+			var corners = interpreter.Eval<IEnumerable<int>>("grids.Select(g => g[1, 1])");
+			Assert.That(corners, Is.EqualTo(new[] { 4, 8 }));
+
+			var sums = interpreter.Eval<IEnumerable<int>>("grids.Select(g => g[0, 1] + g[1, 0])");
+			Assert.That(sums, Is.EqualTo(new[] { 5, 13 }));
+
+			var byFirst = interpreter.Eval<Dictionary<int, int>>("grids.ToDictionary(g => g[0, 0], g => g[1, 1])");
+			Assert.That(byFirst, Is.EqualTo(new Dictionary<int, int> { { 1, 4 }, { 5, 8 } }));
+
+			interpreter.SetVariable("matrix", new Matrix());
+			interpreter.SetVariable("rows", new[] { 1, 2 });
+			var cells = interpreter.Eval<IEnumerable<string>>("rows.Select(i => matrix[i, i + 1])");
+			Assert.That(cells, Is.EqualTo(new[] { "1:2", "2:3" }));
+		}
+
+		public class Matrix
+		{
+			public string this[int row, int column] => row + ":" + column;
+		}
 	}
 
 	internal static class GithubIssuesTestExtensionsMethods
