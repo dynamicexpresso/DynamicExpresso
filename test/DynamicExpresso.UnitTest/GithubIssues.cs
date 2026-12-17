@@ -978,6 +978,42 @@ namespace DynamicExpresso.UnitTest
 		{
 			public string this[int row, int column] => row + ":" + column;
 		}
+
+		[Test]
+		public void Lambda_Issue_294_GenericTypeArguments()
+		{
+			var options = InterpreterOptions.Default | InterpreterOptions.LambdaExpressions;
+			var interpreter = new Interpreter(options);
+			interpreter.Reference(typeof(Dictionary<,>));
+			interpreter.Reference(typeof(KeyValuePair<,>));
+			interpreter.Reference(typeof(List<>));
+			interpreter.SetVariable("intList", new List<int> { 1, 2 });
+
+			// the comma of a generic type argument list doesn't end the lambda body
+			var dictionaries = interpreter.Eval<IEnumerable<Dictionary<string, int>>>("intList.Select(a => new Dictionary<string, int>())");
+			Assert.That(dictionaries.Count(), Is.EqualTo(2));
+
+			var pairs = interpreter.Eval<IEnumerable<KeyValuePair<string, int>>>("intList.Select(a => new KeyValuePair<string, int>(a.ToString(), a * 10))");
+			Assert.That(pairs, Is.EqualTo(new[] { new KeyValuePair<string, int>("1", 10), new KeyValuePair<string, int>("2", 20) }));
+
+			var nested = interpreter.Eval<IEnumerable<Dictionary<string, List<int>>>>("intList.Select(a => new Dictionary<string, List<int>>())");
+			Assert.That(nested.Count(), Is.EqualTo(2));
+
+			var byKey = interpreter.Eval<Dictionary<int, KeyValuePair<int, int>>>("intList.ToDictionary(a => a, a => new KeyValuePair<int, int>(a, a + 1))");
+			Assert.That(byKey[2], Is.EqualTo(new KeyValuePair<int, int>(2, 3)));
+
+			// a less than comparison still works
+			interpreter.SetVariable("limit", 2);
+			var small = interpreter.Eval<IEnumerable<int>>("intList.Where(a => a < limit)");
+			Assert.That(small, Is.EqualTo(new[] { 1 }));
+
+			var flags = interpreter.Eval<IEnumerable<bool>>("intList.Select(a => a < limit && limit > a)");
+			Assert.That(flags, Is.EqualTo(new[] { true, false }));
+
+			var lookup = interpreter.Eval<ILookup<bool, int>>("intList.ToLookup(a => a < limit, a => a * 10)");
+			Assert.That(lookup[true], Is.EqualTo(new[] { 10 }));
+			Assert.That(lookup[false], Is.EqualTo(new[] { 20 }));
+		}
 	}
 
 	internal static class GithubIssuesTestExtensionsMethods
