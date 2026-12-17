@@ -125,11 +125,14 @@ namespace DynamicExpresso.Parsing
 
 				// decide where the lambda expression body ends:
 				// it's the first unmatched parenthesis, square bracket, curly bracket, or comma
+				// (commas in a generic type argument list don't count)
 				var parenCount = 0;
 				var inLambdaBody = true;
 				while (inLambdaBody)
 				{
 					NextToken();
+					if (_token.id == TokenId.Identifier)
+						SkipGenericTypeArgumentList();
 					if (_token.id == TokenId.End)
 						inLambdaBody = false;
 					if (_token.id == TokenId.OpenParen || _token.id == TokenId.OpenBracket || _token.id == TokenId.OpenCurlyBracket)
@@ -162,6 +165,35 @@ namespace DynamicExpresso.Parsing
 
 				return null;
 			}
+		}
+
+		// if the current token is a known generic type followed by a type argument list (e.g. Dictionary<string, int>),
+		// move to the closing '>'; otherwise, stay on the current token
+		private void SkipGenericTypeArgumentList()
+		{
+			var name = _token.text;
+			var originalPos = _token.pos;
+
+			NextToken();
+			if (_token.id == TokenId.LessThan && (_arguments.TryGetKnownType(name, out _) || _arguments.HasKnownGenericTypeDefinition(name)))
+			{
+				try
+				{
+					ParseTypeArgumentList();
+					return;
+				}
+				catch (ParseException)
+				{
+					// not a type argument list (e.g. a less than comparison)
+				}
+				catch (ArgumentException)
+				{
+					// wrong number of type arguments, or arguments that don't satisfy the constraints
+				}
+			}
+
+			SetTextPos(originalPos);
+			NextToken();
 		}
 
 		private ParameterWithPosition[] ParseLambdaParameterList()
