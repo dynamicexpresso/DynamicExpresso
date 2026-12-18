@@ -2138,10 +2138,10 @@ namespace DynamicExpresso.Parsing
 			if (IsDynamicExpression(left) || IsDynamicExpression(right))
 				return GenerateBinaryDynamic(binaryType, left, right);
 
-			// enum bitwise operations are not resolved properly by Linq
-			var bitwiseOps = new[] { ExpressionType.Or, ExpressionType.And };
-			if (left.Type.IsEnum && right.Type == left.Type && bitwiseOps.Contains(binaryType))
-				return GenerateBinaryEnums(binaryType, left, right);
+			// enum operations are not resolved properly by Linq
+			var enumOperation = GenerateBinaryEnums(binaryType, left, right);
+			if (enumOperation != null)
+				return enumOperation;
 
 			// find the overloaded binary operator
 			string opName;
@@ -2213,15 +2213,103 @@ namespace DynamicExpresso.Parsing
 			return Expression.Dynamic(binder, typeof(object), left, right);
 		}
 
+		// C# predefined enumeration operators, and their lifted forms (U is the underlying type of E):
+		// <, >, <=, >=, &, | and ^ on two operands of type E; E + U, U + E and E - U return E; E - E returns U.
+		// Returns null when the operands don't match one of these operators.
 		private Expression GenerateBinaryEnums(ExpressionType binaryType, Expression left, Expression right)
 		{
-			var enumType = left.Type;
+			var leftEnum = GetEnumType(left.Type);
+			var rightEnum = GetEnumType(right.Type);
+			if (leftEnum == null && rightEnum == null)
+				return null;
+
+			Type enumType;
+			Type resultType;
+			switch (binaryType)
+			{
+				case ExpressionType.LessThan:
+				case ExpressionType.LessThanOrEqual:
+				case ExpressionType.GreaterThan:
+				case ExpressionType.GreaterThanOrEqual:
+					if (leftEnum != rightEnum)
+						return null;
+					enumType = leftEnum;
+					resultType = typeof(bool);
+					break;
+				case ExpressionType.And:
+				case ExpressionType.Or:
+				case ExpressionType.ExclusiveOr:
+					if (leftEnum != rightEnum)
+						return null;
+					enumType = leftEnum;
+					resultType = enumType;
+					break;
+				case ExpressionType.Add:
+					if (leftEnum != null && rightEnum != null)
+						return null;
+					enumType = leftEnum ?? rightEnum;
+					resultType = enumType;
+					break;
+				case ExpressionType.Subtract:
+					if (leftEnum == null || (rightEnum != null && rightEnum != leftEnum))
+						return null;
+					enumType = leftEnum;
+					resultType = rightEnum != null ? enumType.GetEnumUnderlyingType() : enumType;
+					break;
+				default:
+					return null;
+			}
+
 			var underlyingType = enumType.GetEnumUnderlyingType();
-			left = Expression.Convert(left, underlyingType);
-			right = Expression.Convert(right, underlyingType);
+			// Linq doesn't define arithmetic and comparison operators on types smaller than int
+			var operationType = Type.GetTypeCode(underlyingType) < TypeCode.Int32 ? typeof(int) : underlyingType;
+			var lifted = TypeUtils.IsNullableType(left.Type) || TypeUtils.IsNullableType(right.Type);
+
+			left = ConvertEnumOperand(left, enumType, underlyingType, operationType, lifted);
+			right = ConvertEnumOperand(right, enumType, underlyingType, operationType, lifted);
+			if (left == null || right == null)
+				return null;
 
 			var op = Expression.MakeBinary(binaryType, left, right);
-			return Expression.Convert(op, enumType);
+			if (resultType == typeof(bool))
+				return op;
+
+			return Expression.Convert(op, lifted ? TypeUtils.MakeNullable(resultType) : resultType);
+		}
+
+		private Expression ConvertEnumOperand(Expression expr, Type enumType, Type underlyingType, Type operationType, bool lifted)
+		{
+			if (GetEnumType(expr.Type) != enumType)
+			{
+				// the other operand of E + U, U + E and E - U must convert implicitly to U;
+				// an int literal also converts to a smaller or unsigned U when its value fits, a long literal to ulong
+				var literal = _integerLiterals.Contains(expr) ? ((ConstantExpression)expr).Value : null;
+				if (literal is int || (literal is long && underlyingType == typeof(ulong)))
+				{
+					try
+					{
+						expr = Expression.Constant(Convert.ChangeType(literal, underlyingType, CultureInfo.InvariantCulture));
+					}
+					catch (OverflowException)
+					{
+						return null;
+					}
+				}
+				else
+				{
+					expr = ExpressionUtils.PromoteExpression(expr, TypeUtils.IsNullableType(expr.Type) ? TypeUtils.MakeNullable(underlyingType) : underlyingType);
+					if (expr == null)
+						return null;
+				}
+			}
+
+			return Expression.Convert(expr, lifted ? TypeUtils.MakeNullable(operationType) : operationType);
+		}
+
+		private static Type GetEnumType(Type type)
+		{
+			var nonNullableType = Nullable.GetUnderlyingType(type) ?? type;
+			return nonNullableType.IsEnum ? nonNullableType : null;
 		}
 
 		private MethodData FindBinaryOperator(string operatorName, Expression left, Expression right)

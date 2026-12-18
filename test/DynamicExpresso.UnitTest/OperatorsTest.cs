@@ -621,6 +621,87 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(target.Eval("x != y", new Parameter("x", x), new Parameter("y", y)), Is.EqualTo(x != y));
 		}
 
+		public enum ByteEnum : byte { A = 1, B = 2, C = 200 }
+		public enum LongEnum : long { A = 1, B = 5000000000 }
+
+		[Test]
+		public void Enum_comparison_operators()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(DayOfWeek));
+			target.Reference(typeof(ByteEnum));
+			target.Reference(typeof(LongEnum));
+
+			Assert.That(target.Eval("DayOfWeek.Monday < DayOfWeek.Friday"), Is.EqualTo(DayOfWeek.Monday < DayOfWeek.Friday));
+			Assert.That(target.Eval("DayOfWeek.Monday > DayOfWeek.Friday"), Is.EqualTo(DayOfWeek.Monday > DayOfWeek.Friday));
+			Assert.That(target.Eval("DayOfWeek.Friday <= DayOfWeek.Friday"), Is.EqualTo(true));
+			Assert.That(target.Eval("DayOfWeek.Monday >= DayOfWeek.Friday"), Is.EqualTo(false));
+			Assert.That(target.Eval("ByteEnum.C > ByteEnum.B"), Is.EqualTo(true));
+			Assert.That(target.Eval("LongEnum.B > LongEnum.A"), Is.EqualTo(true));
+
+			var x = DayOfWeek.Monday;
+			DayOfWeek? y = DayOfWeek.Friday;
+			DayOfWeek? n = null;
+			Assert.That(target.Eval("x < y", new Parameter("x", x), new Parameter("y", typeof(DayOfWeek?), y)), Is.EqualTo(true));
+			Assert.That(target.Eval("x >= y", new Parameter("x", x), new Parameter("y", typeof(DayOfWeek?), y)), Is.EqualTo(false));
+			Assert.That(target.Eval("x < n", new Parameter("x", x), new Parameter("n", typeof(DayOfWeek?), n)), Is.EqualTo(false));
+
+			// different enum types can't be compared
+			Assert.Throws<ParseException>(() => target.Eval("DayOfWeek.Monday < ByteEnum.A"));
+		}
+
+		[Test]
+		public void Enum_logical_operators()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(DayOfWeek));
+			target.Reference(typeof(ByteEnum));
+
+			Assert.That(target.Eval("DayOfWeek.Monday ^ DayOfWeek.Friday"), Is.EqualTo(DayOfWeek.Monday ^ DayOfWeek.Friday));
+			Assert.That(target.Eval("ByteEnum.A ^ ByteEnum.C"), Is.EqualTo(ByteEnum.A ^ ByteEnum.C));
+			Assert.That(target.Eval("ByteEnum.A | ByteEnum.B"), Is.EqualTo(ByteEnum.A | ByteEnum.B));
+
+			DayOfWeek? y = DayOfWeek.Friday;
+			var parameters = new[] { new Parameter("x", DayOfWeek.Monday), new Parameter("y", typeof(DayOfWeek?), y) };
+			Assert.That(target.Parse("x & y", parameters).ReturnType, Is.EqualTo(typeof(DayOfWeek?)));
+			Assert.That(target.Eval("x & y", parameters), Is.EqualTo(DayOfWeek.Monday & y));
+			Assert.That(target.Eval("x | y", parameters), Is.EqualTo(DayOfWeek.Monday | y));
+			Assert.That(target.Eval("x ^ y", parameters), Is.EqualTo(DayOfWeek.Monday ^ y));
+		}
+
+		[Test]
+		public void Enum_addition_and_subtraction()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(DayOfWeek));
+			target.Reference(typeof(ByteEnum));
+			target.Reference(typeof(LongEnum));
+
+			Assert.That(target.Eval("DayOfWeek.Monday + 1"), Is.EqualTo(DayOfWeek.Tuesday));
+			Assert.That(target.Eval("2 + DayOfWeek.Monday"), Is.EqualTo(DayOfWeek.Wednesday));
+			Assert.That(target.Eval("DayOfWeek.Friday - 1"), Is.EqualTo(DayOfWeek.Thursday));
+			Assert.That(target.Eval("DayOfWeek.Friday - DayOfWeek.Monday"), Is.EqualTo(4));
+			Assert.That(target.Parse("DayOfWeek.Friday - DayOfWeek.Monday").ReturnType, Is.EqualTo(typeof(int)));
+
+			// the integer operand converts to the underlying type, and the result wraps like in C#
+			Assert.That(target.Eval("ByteEnum.C + 100"), Is.EqualTo(unchecked(ByteEnum.C + 100)));
+			Assert.That(target.Eval("ByteEnum.A - ByteEnum.B"), Is.EqualTo(unchecked(ByteEnum.A - ByteEnum.B)));
+			Assert.That(target.Parse("ByteEnum.A - ByteEnum.B").ReturnType, Is.EqualTo(typeof(byte)));
+			Assert.That(target.Eval("LongEnum.A + 4999999999"), Is.EqualTo(LongEnum.B));
+
+			var parameters = new[] { new Parameter("d", DayOfWeek.Monday), new Parameter("i", 3), new Parameter("n", typeof(int?), 2) };
+			Assert.That(target.Eval("d + i", parameters), Is.EqualTo(DayOfWeek.Thursday));
+			Assert.That(target.Eval("i + d", parameters), Is.EqualTo(DayOfWeek.Thursday));
+			Assert.That(target.Parse("d + n", parameters).ReturnType, Is.EqualTo(typeof(DayOfWeek?)));
+			Assert.That(target.Eval("d + n", parameters), Is.EqualTo(DayOfWeek.Wednesday));
+
+			// no conversion to the underlying type, or two enum operands
+			Assert.Throws<ParseException>(() => target.Eval("ByteEnum.A + 256"));
+			Assert.Throws<ParseException>(() => target.Eval("DayOfWeek.Monday + 1L"));
+			Assert.Throws<ParseException>(() => target.Eval("DayOfWeek.Monday + DayOfWeek.Monday"));
+			Assert.Throws<ParseException>(() => target.Eval("1 - DayOfWeek.Monday"));
+		}
+
 		[Test]
 		public void Conditional_Operators()
 		{
