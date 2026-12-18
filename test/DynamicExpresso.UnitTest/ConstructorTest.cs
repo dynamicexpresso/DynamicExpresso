@@ -155,9 +155,23 @@ namespace DynamicExpresso.UnitTest
 		[Test]
 		public void Array_constructor_type_mismatch()
 		{
-			// Exception: an expression of type 'System.Char' cannot be used to initialize an array of type 'System.Int32'
 			var target = new Interpreter();
-			Assert.Throws<ParseException>(() => target.Eval<int[]>("new int[] { 1, 'a' }"));
+			Assert.Throws<ParseException>(() => target.Eval<int[]>("new int[] { 1, \"a\" }"));
+			Assert.Throws<ParseException>(() => target.Eval<int[]>("new int[] { 1, 2L }"));
+		}
+
+		[Test]
+		public void Array_constructor_converts_elements_to_the_element_type()
+		{
+			var target = new Interpreter();
+
+			Assert.That(target.Eval<long[]>("new long[] { 1, 2 }"), Is.EqualTo(new long[] { 1, 2 }));
+			Assert.That(target.Eval<double[]>("new double[] { 1, 2.5f }"), Is.EqualTo(new double[] { 1, 2.5 }));
+			Assert.That(target.Eval<decimal[]>("new decimal[] { 1, 2 }"), Is.EqualTo(new decimal[] { 1, 2 }));
+			Assert.That(target.Eval<int[]>("new int[] { 1, 'a' }"), Is.EqualTo(new[] { 1, 97 }));
+			Assert.That(target.Eval<int?[]>("new int?[] { 1, null }"), Is.EqualTo(new int?[] { 1, null }));
+			Assert.That(target.Eval<string[]>("new string[] { null, \"a\" }"), Is.EqualTo(new string[] { null, "a" }));
+			Assert.That(target.Eval<object[]>("new object[] { 1, \"a\" }"), Is.EqualTo(new object[] { 1, "a" }));
 		}
 
 		[Test]

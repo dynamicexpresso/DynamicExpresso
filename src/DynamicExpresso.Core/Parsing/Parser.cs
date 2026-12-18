@@ -1261,8 +1261,18 @@ namespace DynamicExpresso.Parsing
 				if (newType.GetArrayRank() != 1)
 					throw ParseException.Create(_token.pos, ErrorMessages.UnsupportedMultidimensionalArrays, newType);
 
+				var errorPos = _token.pos;
+				var elementType = newType.GetElementType();
 				args = ParseArrayInitializerList();
-				return Expression.NewArrayInit(newType.GetElementType(), args);
+				for (var i = 0; i < args.Length; i++)
+				{
+					var promoted = ExpressionUtils.PromoteExpression(args[i], elementType);
+					if (promoted == null)
+						throw ParseException.Create(errorPos, ErrorMessages.CannotConvertValue,
+							TypeUtils.GetTypeName(args[i].Type), TypeUtils.GetTypeName(elementType));
+					args[i] = promoted;
+				}
+				return Expression.NewArrayInit(elementType, args);
 			}
 
 			if (_token.id == TokenId.OpenParen)
