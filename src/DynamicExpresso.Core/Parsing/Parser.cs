@@ -634,7 +634,9 @@ namespace DynamicExpresso.Parsing
 				}
 				else if (op.id == TokenId.Tilde)
 				{
-					CheckAndPromoteOperand(ParseSignatures.BitwiseComplementSignatures, ref expr);
+					// ~E returns E (or E? for E?): don't promote the enum to an integer type
+					if (GetEnumType(expr.Type) == null)
+						CheckAndPromoteOperand(ParseSignatures.BitwiseComplementSignatures, ref expr);
 					expr = GenerateUnary(ExpressionType.OnesComplement, expr);
 				}
 				return expr;
@@ -649,7 +651,7 @@ namespace DynamicExpresso.Parsing
 
 			// enum unary operations are not resolved properly by Linq
 			var unaryOps = new[] { ExpressionType.OnesComplement };
-			if (expr.Type.IsEnum && unaryOps.Contains(unaryType))
+			if (GetEnumType(expr.Type) != null && unaryOps.Contains(unaryType))
 				return GenerateUnaryEnums(unaryType, expr);
 
 			// find the overloaded unary operator
@@ -677,10 +679,12 @@ namespace DynamicExpresso.Parsing
 
 		private Expression GenerateUnaryEnums(ExpressionType unaryType, Expression expr)
 		{
-			var enumType = expr.Type;
+			var enumType = GetEnumType(expr.Type);
 			var underlyingType = enumType.GetEnumUnderlyingType();
-			expr = Expression.Convert(expr, underlyingType);
-			return Expression.MakeUnary(unaryType, expr, enumType);
+			var lifted = TypeUtils.IsNullableType(expr.Type);
+			expr = Expression.Convert(expr, lifted ? TypeUtils.MakeNullable(underlyingType) : underlyingType);
+			var op = Expression.MakeUnary(unaryType, expr, null);
+			return Expression.Convert(op, lifted ? TypeUtils.MakeNullable(enumType) : enumType);
 		}
 
 		private Expression GenerateUnaryDynamic(ExpressionType unaryType, Expression expr)

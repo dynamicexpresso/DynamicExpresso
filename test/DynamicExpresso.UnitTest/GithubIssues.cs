@@ -724,7 +724,7 @@ namespace DynamicExpresso.UnitTest
 			var result = target.Eval<RegexOptions>("~RegexOptions.None");
 			Assert.That(result, Is.EqualTo(~RegexOptions.None));
 
-			// DateTimeKind doesn't have the Flags attribute: the bitwise operation returns an integer
+			// DateTimeKind doesn't have the Flags attribute: ~ still returns the enum type, like in C#
 			var result2 = target.Eval<DateTimeKind>("~DateTimeKind.Local");
 			Assert.That(result2, Is.EqualTo((DateTimeKind)(-3)));
 		}
