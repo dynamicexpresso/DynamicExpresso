@@ -703,6 +703,31 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Enum_bitwise_complement()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(DayOfWeek));
+			target.Reference(typeof(ByteEnum));
+			target.Reference(typeof(LongEnum));
+
+			// ~E returns E, like in C#
+			Assert.That(target.Parse("~DayOfWeek.Monday").ReturnType, Is.EqualTo(typeof(DayOfWeek)));
+			Assert.That(target.Eval("~DayOfWeek.Monday"), Is.EqualTo(~DayOfWeek.Monday));
+			Assert.That(target.Parse("~ByteEnum.A").ReturnType, Is.EqualTo(typeof(ByteEnum)));
+			Assert.That(target.Eval("~ByteEnum.A"), Is.EqualTo(~ByteEnum.A));
+			Assert.That(target.Eval("~LongEnum.B"), Is.EqualTo(~LongEnum.B));
+			Assert.That(target.Eval("~~DayOfWeek.Friday"), Is.EqualTo(DayOfWeek.Friday));
+			Assert.That(target.Eval("ByteEnum.C & ~ByteEnum.B"), Is.EqualTo(ByteEnum.C & ~ByteEnum.B));
+
+			DayOfWeek? y = DayOfWeek.Friday;
+			DayOfWeek? n = null;
+			var parameters = new[] { new Parameter("y", typeof(DayOfWeek?), y), new Parameter("n", typeof(DayOfWeek?), n) };
+			Assert.That(target.Parse("~y", parameters).ReturnType, Is.EqualTo(typeof(DayOfWeek?)));
+			Assert.That(target.Eval("~y", parameters), Is.EqualTo(~y));
+			Assert.That(target.Eval("~n", parameters), Is.Null);
+		}
+
+		[Test]
 		public void Conditional_Operators()
 		{
 			var target = new Interpreter();
