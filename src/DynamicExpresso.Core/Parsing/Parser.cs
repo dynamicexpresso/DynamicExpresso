@@ -933,18 +933,24 @@ namespace DynamicExpresso.Parsing
 			// No suffix found, verify if DefaultNumberType.Long is specified
 			if (_defaultNumberType == DefaultNumberType.Long) isLong = true;
 
-			if (text[0] != '-')
+			// ParseUnary adds the sign to the literal
+			var isNegative = text[0] == '-';
+			var digits = isNegative || text[0] == '+' ? text.Substring(1) : text;
+			var isHexadecimal = digits.StartsWith("0x") || digits.StartsWith("0X");
+			var isBinary = digits.StartsWith("0b") || digits.StartsWith("0B");
+
+			if (!isNegative || isHexadecimal || isBinary)
 			{
 				ulong value;
-				if (text.StartsWith("0x") || text.StartsWith("0X"))
+				if (isHexadecimal)
 				{
-					var hex = text.Substring(2);
+					var hex = digits.Substring(2);
 					if (!ulong.TryParse(hex, ParseLiteralHexNumberStyle, ParseCulture, out value))
 						throw ParseException.Create(_token.pos, ErrorMessages.InvalidIntegerLiteral, text);
 				}
-				else if (text.StartsWith("0b") || text.StartsWith("0B"))
+				else if (isBinary)
 				{
-					var binary = text.Substring(2);
+					var binary = digits.Substring(2);
 					if (string.IsNullOrEmpty(binary))
 						throw ParseException.Create(_token.pos, ErrorMessages.InvalidIntegerLiteral, text);
 
@@ -959,6 +965,15 @@ namespace DynamicExpresso.Parsing
 				}
 				else if (!ulong.TryParse(text, ParseLiteralUnsignedNumberStyle, ParseCulture, out value))
 					throw ParseException.Create(_token.pos, ErrorMessages.InvalidIntegerLiteral, text);
+
+				if (isNegative)
+				{
+					if (value > (ulong)long.MaxValue + 1)
+						throw ParseException.Create(_token.pos, ErrorMessages.InvalidIntegerLiteral, text);
+
+					NextToken();
+					return CreateNegativeIntegerLiteral(unchecked(-(long)value), isUnsigned, isLong);
+				}
 
 				NextToken();
 
@@ -977,13 +992,17 @@ namespace DynamicExpresso.Parsing
 					throw ParseException.Create(_token.pos, ErrorMessages.InvalidIntegerLiteral, text);
 
 				NextToken();
-
-				// in C#, negating a uint gives a long
-				if (!isUnsigned && !isLong && value >= int.MinValue && value <= int.MaxValue)
-					return CreateIntegerLiteral((int)value);
-
-				return CreateIntegerLiteral(value);
+				return CreateNegativeIntegerLiteral(value, isUnsigned, isLong);
 			}
+		}
+
+		private Expression CreateNegativeIntegerLiteral(long value, bool isUnsigned, bool isLong)
+		{
+			// in C#, negating a uint gives a long
+			if (!isUnsigned && !isLong && value >= int.MinValue)
+				return CreateIntegerLiteral((int)value);
+
+			return CreateIntegerLiteral(value);
 		}
 
 		private Expression CreateIntegerLiteral(object value)

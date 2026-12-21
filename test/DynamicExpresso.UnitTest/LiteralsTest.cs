@@ -420,6 +420,27 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Signed_Binary_And_Hexadecimal_Literals()
+		{
+			var target = new Interpreter();
+
+			Assert.That(target.Eval("-0xFF"), Is.EqualTo(-0xFF));
+			Assert.That(target.Eval("+0xFF"), Is.EqualTo(+0xFF));
+			Assert.That(target.Eval("-0b101"), Is.EqualTo(-0b101));
+			Assert.That(target.Eval("+0B101l"), Is.EqualTo(+0B101L));
+			Assert.That(target.Eval("10 * -0x0A"), Is.EqualTo(10 * -0x0A));
+
+			Assert.That(target.Parse("-0x80000000").ReturnType, Is.EqualTo((-0x80000000).GetType()));
+			Assert.That(target.Eval("-0x80000000"), Is.EqualTo(-0x80000000));
+			Assert.That(target.Parse("-0x80000001").ReturnType, Is.EqualTo((-0x80000001).GetType()));
+			Assert.That(target.Eval("-0x80000001"), Is.EqualTo(-0x80000001));
+			Assert.That(target.Eval("-0x8000000000000000"), Is.EqualTo(-0x8000000000000000));
+
+			Assert.Throws<ParseException>(() => target.Eval("-0x"));
+			Assert.Throws<ParseException>(() => target.Eval("-0xFFFFFFFFFFFFFFFF"));
+		}
+
+		[Test]
 		public void Calling_System_Method_On_Literals()
 		{
 			var target = new Interpreter();
