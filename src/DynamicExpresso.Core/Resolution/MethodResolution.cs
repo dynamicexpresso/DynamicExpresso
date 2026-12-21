@@ -261,6 +261,10 @@ namespace DynamicExpresso.Resolution
 			if (method.HasParamsArray && otherMethod.HasParamsArray && method.Parameters.Count > otherMethod.Parameters.Count)
 				return true;
 
+			// a method whose parameters all have an argument is better than one that needs default values
+			if (!UsesDefaultValues(method, args.Length) && UsesDefaultValues(otherMethod, args.Length))
+				return true;
+
 			if (method is IndexerData indexer && otherMethod is IndexerData otherIndexer)
 			{
 				var declaringType = indexer.Indexer.DeclaringType;
@@ -275,6 +279,11 @@ namespace DynamicExpresso.Resolution
 			}
 
 			return better;
+		}
+
+		private static bool UsesDefaultValues(MethodData method, int argCount)
+		{
+			return method.Parameters.Skip(argCount).Any(p => p.HasDefaultValue);
 		}
 
 		private static MethodInfo MakeGenericMethod(MethodData method)

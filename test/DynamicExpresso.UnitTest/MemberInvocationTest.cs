@@ -442,6 +442,37 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Overload_without_optional_params_is_preferred()
+		{
+			var target = new Interpreter();
+
+			var x = new MyTestService();
+			target.SetVariable("x", x);
+
+			// like C#, an overload whose parameters all have an argument wins over one that needs default values
+			Assert.That(target.Eval("x.OverloadWithOptionalParam(1)"), Is.EqualTo(x.OverloadWithOptionalParam(1)));
+			Assert.That(target.Eval("x.OverloadWithOptionalParam(1, 2)"), Is.EqualTo(x.OverloadWithOptionalParam(1, 2)));
+			Assert.That(target.Eval("x.OverloadWithOptionalParam(1, 2, 3)"), Is.EqualTo(x.OverloadWithOptionalParam(1, 2, 3)));
+			Assert.That(target.Eval("x.OverloadWithOptionalParam(\"a\")"), Is.EqualTo(x.OverloadWithOptionalParam("a")));
+
+			// both overloads need a default value: ambiguous, like C#
+			Assert.Throws<ParseException>(() => target.Eval("x.OverloadWithOptionalParam(1L)"));
+		}
+
+#if NET9_0_OR_GREATER
+		[Test]
+		public void TimeSpan_FromSeconds_with_an_int()
+		{
+			// .NET 9 added FromSeconds(long) and FromSeconds(long, long = 0, long = 0)
+			var target = new Interpreter();
+
+			Assert.That(target.Eval("TimeSpan.FromSeconds(5)"), Is.EqualTo(TimeSpan.FromSeconds(5)));
+			Assert.That(target.Eval("TimeSpan.FromSeconds(5, 250)"), Is.EqualTo(TimeSpan.FromSeconds(5, 250)));
+			Assert.That(target.Eval("TimeSpan.FromSeconds(1.5)"), Is.EqualTo(TimeSpan.FromSeconds(1.5)));
+		}
+#endif
+
+		[Test]
 		public void Chaining_Methods()
 		{
 			var x = new MyTestService();
@@ -601,6 +632,36 @@ namespace DynamicExpresso.UnitTest
 			public string MethodWithOptionalNullParam(string param1, string param2 = null)
 			{
 				return string.Format("{0} {1}", param1, param2 ?? "(null)");
+			}
+
+			public string OverloadWithOptionalParam(int a)
+			{
+				return "int";
+			}
+
+			public string OverloadWithOptionalParam(int a, int b = 0)
+			{
+				return "int, int = 0";
+			}
+
+			public string OverloadWithOptionalParam(int a, int b, int c = 0)
+			{
+				return "int, int, int = 0";
+			}
+
+			public string OverloadWithOptionalParam(long a, long b = 0)
+			{
+				return "long, long = 0";
+			}
+
+			public string OverloadWithOptionalParam(long a, string b = null)
+			{
+				return "long, string = null";
+			}
+
+			public string OverloadWithOptionalParam(string a, string b = null)
+			{
+				return "string, string = null";
 			}
 
 			public DateTime this[int i]
