@@ -875,13 +875,63 @@ namespace DynamicExpresso.Parsing
 					if ((i + 1) == source.Length)
 						throw ParseException.Create(_token.pos, ErrorMessages.InvalidEscapeSequence);
 
-					builder.Append(EvalEscapeChar(source[++i]));
+					var escape = source[++i];
+					switch (escape)
+					{
+						case 'u':
+							builder.Append((char)ReadHexEscape(source, ref i, 4, 4));
+							break;
+						case 'U':
+							var codePoint = ReadHexEscape(source, ref i, 8, 8);
+							if (codePoint > 0x10FFFF)
+								throw ParseException.Create(_token.pos, ErrorMessages.InvalidEscapeSequence);
+							if (codePoint < 0x10000)
+								builder.Append((char)codePoint);
+							else
+								builder.Append(char.ConvertFromUtf32((int)codePoint));
+							break;
+						case 'x':
+							builder.Append((char)ReadHexEscape(source, ref i, 1, 4));
+							break;
+						default:
+							builder.Append(EvalEscapeChar(escape));
+							break;
+					}
 				}
 				else
 					builder.Append(c);
 			}
 
 			return builder.ToString();
+		}
+
+		// Reads the hex digits of a \u, \U or \x escape sequence; i is the index of the escape letter
+		// and is left on the last digit.
+		private long ReadHexEscape(string source, ref int i, int minDigits, int maxDigits)
+		{
+			long value = 0;
+			var digits = 0;
+			while (digits < maxDigits && i + 1 < source.Length && HexValue(source[i + 1]) >= 0)
+			{
+				value = (value << 4) | (uint)HexValue(source[++i]);
+				digits++;
+			}
+
+			if (digits < minDigits)
+				throw ParseException.Create(_token.pos, ErrorMessages.InvalidEscapeSequence);
+
+			return value;
+		}
+
+		private static int HexValue(char c)
+		{
+			if (c >= '0' && c <= '9')
+				return c - '0';
+			if (c >= 'a' && c <= 'f')
+				return c - 'a' + 10;
+			if (c >= 'A' && c <= 'F')
+				return c - 'A' + 10;
+			return -1;
 		}
 
 		private char EvalEscapeChar(char source)

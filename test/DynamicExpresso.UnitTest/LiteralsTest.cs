@@ -563,6 +563,48 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Unicode_escape_chars_in_char()
+		{
+			var target = new Interpreter();
+
+			Assert.That(target.Eval("'\\u0041'"), Is.EqualTo('A'));
+			Assert.That(target.Eval("'\\u00e8'"), Is.EqualTo('è'));
+			Assert.That(target.Eval("'\\U00000041'"), Is.EqualTo('A'));
+			Assert.That(target.Eval("'\\x41'"), Is.EqualTo('A'));
+			Assert.That(target.Eval("'\\x041'"), Is.EqualTo('A'));
+			Assert.That(target.Eval("'\\xFFFF'"), Is.EqualTo('\xFFFF'));
+		}
+
+		[Test]
+		public void Unicode_escape_chars_in_string()
+		{
+			var target = new Interpreter();
+
+			Assert.That(target.Eval("\"\\u0041\\u0042\""), Is.EqualTo("AB"));
+			Assert.That(target.Eval("\"caf\\u00E9\""), Is.EqualTo("café"));
+			Assert.That(target.Eval("\"\\U0001F600\""), Is.EqualTo("\U0001F600"));
+			Assert.That(target.Eval("\"\\x41\\x9g\""), Is.EqualTo("A\x9g"));
+			Assert.That(target.Eval("\"\\x00410\""), Is.EqualTo("\x0041" + "0"));
+		}
+
+		[TestCase("'\\u004'")]
+		[TestCase("'\\u'")]
+		[TestCase("'\\x'")]
+		[TestCase("'\\xg'")]
+		[TestCase("'\\U0041'")]
+		[TestCase("'\\U00110000'")]
+		[TestCase("'\\U0001F600'")]
+		[TestCase("\"\\UFFFFFFFF\"")]
+		[TestCase("\"\\u12G4\"")]
+		[TestCase("\"\\U0000004\"")]
+		public void Invalid_unicode_escape(string expression)
+		{
+			var target = new Interpreter();
+
+			Assert.Throws<ParseException>(() => target.Eval(expression));
+		}
+
+		[Test]
 		public void Invalid_Escape_char()
 		{
 			var target = new Interpreter();
