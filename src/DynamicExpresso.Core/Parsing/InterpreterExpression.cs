@@ -13,7 +13,8 @@ namespace DynamicExpresso.Parsing
 		private readonly Interpreter _interpreter;
 		private readonly string _expressionText;
 		private readonly IList<Parameter> _parameters;
-		private Type _type;
+		private readonly Type _type;
+		private readonly Dictionary<Type, Type> _bodyTypes = new Dictionary<Type, Type>();
 
 		public InterpreterExpression(ParserArguments parserArguments, string expressionText, params ParameterWithPosition[] parameters)
 		{
@@ -54,14 +55,46 @@ namespace DynamicExpresso.Parsing
 			get { return _type; }
 		}
 
+		/// <summary>
+		/// Type of the last delegate the lambda was evaluated as.
+		/// </summary>
+		internal Type LastEvaluatedType { get; private set; }
+
 		internal LambdaExpression EvalAs(Type delegateType)
 		{
 			if (!IsCompatibleWithDelegate(delegateType))
 				return null;
 
 			var lambdaExpr = _interpreter.ParseAsExpression(delegateType, _expressionText, _parameters.Select(p => p.Name).ToArray());
-			_type = lambdaExpr.Type;
+			LastEvaluatedType = lambdaExpr.Type;
 			return lambdaExpr;
+		}
+
+		/// <summary>
+		/// Returns true if the delegate returns a value, and the lambda's body can be implicitly converted to its type.
+		/// </summary>
+		internal bool IsBodyCompatibleWith(Type delegateType)
+		{
+			var types = delegateType.GetGenericArguments();
+			return types.Length > _parameters.Count && TypeUtils.IsCompatibleWith(GetBodyType(delegateType), types.Last());
+		}
+
+		/// <summary>
+		/// Returns the type of the lambda's body, before it's converted to the return type of <paramref name="funcType"/>.
+		/// </summary>
+		internal Type GetBodyType(Type funcType)
+		{
+			var types = funcType.GetGenericArguments();
+			types[types.Length - 1] = typeof(object); // no conversion
+			funcType = funcType.GetGenericTypeDefinition().MakeGenericType(types);
+
+			if (!_bodyTypes.TryGetValue(funcType, out var bodyType))
+			{
+				bodyType = _interpreter.ParseAsExpression(funcType, _expressionText, _parameters.Select(p => p.Name).ToArray()).ReturnType;
+				_bodyTypes.Add(funcType, bodyType);
+			}
+
+			return bodyType;
 		}
 
 		internal bool IsCompatibleWithDelegate(Type target)

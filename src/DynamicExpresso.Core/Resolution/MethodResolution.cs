@@ -21,11 +21,23 @@ namespace DynamicExpresso.Resolution
 		public static IList<MethodData> FindBestMethod(IEnumerable<MethodData> methods, Expression[] args)
 		{
 			var applicable = new List<MethodData>();
+			ParseException lambdaError = null;
 			foreach (var method in methods)
 			{
-				if (CheckIfMethodIsApplicableAndPrepareIt(method, args))
-					applicable.Add(method);
+				try
+				{
+					if (CheckIfMethodIsApplicableAndPrepareIt(method, args))
+						applicable.Add(method);
+				}
+				catch (ParseException ex)
+				{
+					// the body of a lambda can't be converted to the return type of this overload, but another overload may accept it
+					lambdaError = lambdaError ?? ex;
+				}
 			}
+
+			if (lambdaError != null && !applicable.Any(method => AcceptsLambdas(method, args)))
+				throw lambdaError;
 
 			if (applicable.Count > 1)
 			{
@@ -43,6 +55,13 @@ namespace DynamicExpresso.Resolution
 			}
 
 			return applicable;
+		}
+
+		private static bool AcceptsLambdas(MethodData method, Expression[] args)
+		{
+			// the promoted parameters match the arguments one to one, except in a params array
+			return !method.HasParamsArray
+				&& !args.Where((arg, i) => arg is InterpreterExpression lambda && !lambda.IsBodyCompatibleWith(method.PromotedParameters[i].Type)).Any();
 		}
 
 		private static bool IsBetterThanAllCandidates(MethodData candidate, IList<MethodData> otherCandidates, Expression[] args)
@@ -235,7 +254,9 @@ namespace DynamicExpresso.Resolution
 				if (otherMethodParamType.ContainsGenericParameters)
 					otherMethodParamType = otherMethod.PromotedParameters[i].Type;
 
-				var c = TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
+				var c = arg is InterpreterExpression lambda
+					? CompareLambdaConversions(lambda, methodParamType, otherMethodParamType)
+					: TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
 				if (c < 0)
 					return false;
 				if (c > 0)
@@ -265,6 +286,9 @@ namespace DynamicExpresso.Resolution
 			if (!UsesDefaultValues(method, args.Length) && UsesDefaultValues(otherMethod, args.Length))
 				return true;
 
+			if (HasMoreSpecificParameters(method, otherMethod))
+				return true;
+
 			if (method is IndexerData indexer && otherMethod is IndexerData otherIndexer)
 			{
 				var declaringType = indexer.Indexer.DeclaringType;
@@ -279,6 +303,49 @@ namespace DynamicExpresso.Resolution
 			}
 
 			return better;
+		}
+
+		/// <summary>
+		/// Same as <see cref="TypeUtils.CompareConversions"/> for a lambda: as in C#, the better delegate type is the one
+		/// whose return type is the better conversion from the type of the lambda's body.
+		/// </summary>
+		private static int CompareLambdaConversions(InterpreterExpression lambda, Type t1, Type t2)
+		{
+			var types1 = t1.GetGenericArguments();
+			var types2 = t2.GetGenericArguments();
+			var parameterCount = lambda.Parameters.Count;
+
+			// Func has one type argument more than the lambda has parameters
+			if (types1.Length == parameterCount + 1 && types2.Length == parameterCount + 1
+				&& types1.Take(parameterCount).SequenceEqual(types2.Take(parameterCount)))
+			{
+				var isCompatible1 = lambda.IsBodyCompatibleWith(t1);
+				var isCompatible2 = lambda.IsBodyCompatibleWith(t2);
+				if (isCompatible1 && isCompatible2)
+					return TypeUtils.CompareConversions(lambda.GetBodyType(t1), types1[parameterCount], types2[parameterCount]);
+				if (isCompatible1 || isCompatible2)
+					return isCompatible1 ? 1 : -1;
+			}
+
+			// the return types can't be compared (e.g. the body is dynamic): prefer the last overload
+			return TypeUtils.CompareConversions(lambda.LastEvaluatedType, t1, t2);
+		}
+
+		/// <summary>
+		/// As in C#, Func&lt;T, int&gt; is more specific than Func&lt;T, TResult&gt;.
+		/// </summary>
+		private static bool HasMoreSpecificParameters(MethodData method, MethodData otherMethod)
+		{
+			return CompareSpecificity(method.Parameters.Select(p => p.ParameterType), otherMethod.Parameters.Select(p => p.ParameterType)) > 0;
+		}
+
+		private static int CompareSpecificity(IEnumerable<Type> types, IEnumerable<Type> otherTypes)
+		{
+			var comparisons = types.Zip(otherTypes, (t, o) => t.IsGenericParameter || o.IsGenericParameter
+				? o.IsGenericParameter.CompareTo(t.IsGenericParameter)
+				: CompareSpecificity(t.GetGenericArguments(), o.GetGenericArguments())).ToList();
+
+			return comparisons.Any(c => c < 0) ? (comparisons.Any(c => c > 0) ? 0 : -1) : comparisons.DefaultIfEmpty().Max();
 		}
 
 		private static bool UsesDefaultValues(MethodData method, int argCount)
