@@ -246,6 +246,17 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Sum_and_Average_of_ulong()
+		{
+			var target = new Interpreter(_options);
+			target.SetVariable("list", new List<ulong> { 3, 1, 2 });
+
+			// C# reports an ambiguous call, because ulong converts to float, double and decimal
+			Assert.That(target.Eval("list.Sum(x => x)"), Is.TypeOf<decimal>().And.EqualTo(6));
+			Assert.That(target.Eval("list.Average(x => x)"), Is.TypeOf<decimal>().And.EqualTo(2));
+		}
+
+		[Test]
 		public void Lambda_body_that_no_overload_accepts()
 		{
 			var target = new Interpreter(_options);
