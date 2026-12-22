@@ -41,12 +41,12 @@ namespace DynamicExpresso.Resolution
 
 			if (applicable.Count > 1)
 			{
-				var bestCandidates = new List<MethodData>(applicable.Count);
-				foreach (var candidate in applicable)
-				{
-					if (IsBetterThanAllCandidates(candidate, applicable, args))
-						bestCandidates.Add(candidate);
-				}
+				var bestCandidates = applicable.Where(candidate => IsBetterThanAllCandidates(candidate, applicable, args, true)).ToList();
+
+				// the type of a lambda's body doesn't always decide, e.g. if it is dynamic, or a ulong with overloads for double
+				// and decimal (an error in C#): prefer the last overload
+				if (bestCandidates.Count == 0 && args.Any(arg => arg is InterpreterExpression))
+					bestCandidates = applicable.Where(candidate => IsBetterThanAllCandidates(candidate, applicable, args, false)).ToList();
 
 				// bestCandidates.Count == 0 means that no applicable method has priority
 				// we don't return bestCandidates to prevent callers from thinking no method was found
@@ -64,11 +64,11 @@ namespace DynamicExpresso.Resolution
 				&& !args.Where((arg, i) => arg is InterpreterExpression lambda && !lambda.IsBodyCompatibleWith(method.PromotedParameters[i].Type)).Any();
 		}
 
-		private static bool IsBetterThanAllCandidates(MethodData candidate, IList<MethodData> otherCandidates, Expression[] args)
+		private static bool IsBetterThanAllCandidates(MethodData candidate, IList<MethodData> otherCandidates, Expression[] args, bool compareLambdaBodies)
 		{
 			foreach (var other in otherCandidates)
 			{
-				if (candidate != other && !MethodHasPriority(args, candidate, other))
+				if (candidate != other && !MethodHasPriority(args, candidate, other, compareLambdaBodies))
 					return false;
 			}
 
@@ -235,7 +235,7 @@ namespace DynamicExpresso.Resolution
 			return true;
 		}
 
-		private static bool MethodHasPriority(Expression[] args, MethodData method, MethodData otherMethod)
+		private static bool MethodHasPriority(Expression[] args, MethodData method, MethodData otherMethod, bool compareLambdaBodies)
 		{
 			var better = false;
 
@@ -254,9 +254,10 @@ namespace DynamicExpresso.Resolution
 				if (otherMethodParamType.ContainsGenericParameters)
 					otherMethodParamType = otherMethod.PromotedParameters[i].Type;
 
-				var c = arg is InterpreterExpression lambda
+				var lambda = arg as InterpreterExpression;
+				var c = lambda != null && compareLambdaBodies
 					? CompareLambdaConversions(lambda, methodParamType, otherMethodParamType)
-					: TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
+					: TypeUtils.CompareConversions(lambda?.LastEvaluatedType ?? arg.Type, methodParamType, otherMethodParamType);
 				if (c < 0)
 					return false;
 				if (c > 0)
@@ -327,8 +328,8 @@ namespace DynamicExpresso.Resolution
 					return isCompatible1 ? 1 : -1;
 			}
 
-			// the return types can't be compared (e.g. the body is dynamic): prefer the last overload
-			return TypeUtils.CompareConversions(lambda.LastEvaluatedType, t1, t2);
+			// the return types can't be compared
+			return 0;
 		}
 
 		/// <summary>
