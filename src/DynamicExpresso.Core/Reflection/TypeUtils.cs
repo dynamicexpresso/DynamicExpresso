@@ -255,6 +255,14 @@ namespace DynamicExpresso.Reflection
 			if (assignableT1 && !assignableT2) return 1;
 			if (assignableT2 && !assignableT1) return -1;
 
+			return CompareConversionTargets(t1, t2);
+		}
+
+		// Return 1 if t1 is a better conversion target than t2
+		// Return -1 if t2 is a better conversion target than t1
+		// Return 0 if neither target is better
+		public static int CompareConversionTargets(Type t1, Type t2)
+		{
 			var compatibleT1T2 = IsCompatibleWith(t1, t2);
 			var compatibleT2T1 = IsCompatibleWith(t2, t1);
 			if (compatibleT1T2 && !compatibleT2T1) return 1;
