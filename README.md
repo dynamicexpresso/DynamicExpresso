@@ -319,6 +319,9 @@ The following character escape sequences are supported inside string or char lit
 - `\r` - Carriage return (character 13)
 - `\t` - Horizontal tab (character 9)
 - `\v` - Vertical quote (character 11)
+- `\uXXXX` - Unicode character with the hex code XXXX (for example `\u00E9`)
+- `\UXXXXXXXX` - Unicode character with the hex code XXXXXXXX, which can be outside the BMP in string literals (for example `\U0001F600`)
+- `\xX` to `\xXXXX` - Unicode character with a hex code of one to four digits (for example `\x41`)
 
 ### Type's members invocation
 
