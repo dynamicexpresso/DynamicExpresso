@@ -55,28 +55,21 @@ namespace DynamicExpresso.Parsing
 			get { return _type; }
 		}
 
-		/// <summary>
-		/// Type of the last delegate the lambda was evaluated as.
-		/// </summary>
-		internal Type LastEvaluatedType { get; private set; }
-
 		internal LambdaExpression EvalAs(Type delegateType)
 		{
 			if (!IsCompatibleWithDelegate(delegateType))
 				return null;
 
-			var lambdaExpr = _interpreter.ParseAsExpression(delegateType, _expressionText, _parameters.Select(p => p.Name).ToArray());
-			LastEvaluatedType = lambdaExpr.Type;
-			return lambdaExpr;
+			return _interpreter.ParseAsExpression(delegateType, _expressionText, _parameters.Select(p => p.Name).ToArray());
 		}
 
 		/// <summary>
-		/// Returns true if the delegate returns a value, and the lambda's body can be implicitly converted to its type.
+		/// Returns true if the lambda's body can be implicitly converted to the return type of the delegate, or if the delegate is an Action.
 		/// </summary>
 		internal bool IsBodyCompatibleWith(Type delegateType)
 		{
 			var types = delegateType.GetGenericArguments();
-			return types.Length > _parameters.Count && TypeUtils.IsCompatibleWith(GetBodyType(delegateType), types.Last());
+			return types.Length == _parameters.Count || TypeUtils.IsCompatibleWith(GetBodyType(delegateType), types.Last());
 		}
 
 		/// <summary>
