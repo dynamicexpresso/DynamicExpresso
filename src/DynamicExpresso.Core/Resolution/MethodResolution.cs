@@ -20,29 +20,28 @@ namespace DynamicExpresso.Resolution
 
 		public static IList<MethodData> FindBestMethod(IEnumerable<MethodData> methods, Expression[] args)
 		{
-			var applicable = new List<MethodData>();
-			var hasLambda = args.Any(arg => arg is InterpreterExpression);
-			ParseException lambdaError = null;
-			foreach (var method in methods)
+			if (args.Any(arg => arg is InterpreterExpression))
 			{
-				try
-				{
-					if (CheckIfMethodIsApplicableAndPrepareIt(method, args))
-						applicable.Add(method);
-				}
-				catch (ParseException ex) when (hasLambda)
-				{
-					// the body of a lambda can't be converted to the return type of this overload, but another overload may accept it
-					lambdaError = lambdaError ?? ex;
-				}
+				var best = FindBestMethodForLambdas(methods, args);
+				if (best != null)
+					return new[] { best };
 			}
 
-			if (lambdaError != null && !applicable.Any(method => AcceptsLambdas(method, args)))
-				throw lambdaError;
+			var applicable = new List<MethodData>();
+			foreach (var method in methods)
+			{
+				if (CheckIfMethodIsApplicableAndPrepareIt(method, args))
+					applicable.Add(method);
+			}
 
 			if (applicable.Count > 1)
 			{
-				var bestCandidates = applicable.Where(candidate => IsBetterThanAllCandidates(candidate, applicable, args, hasLambda)).ToList();
+				var bestCandidates = new List<MethodData>(applicable.Count);
+				foreach (var candidate in applicable)
+				{
+					if (IsBetterThanAllCandidates(candidate, applicable, args))
+						bestCandidates.Add(candidate);
+				}
 
 				// bestCandidates.Count == 0 means that no applicable method has priority
 				// we don't return bestCandidates to prevent callers from thinking no method was found
@@ -53,21 +52,114 @@ namespace DynamicExpresso.Resolution
 			return applicable;
 		}
 
-		private static bool AcceptsLambdas(MethodData method, Expression[] args)
+		/// <summary>
+		/// Returns the method that C# chooses by the types of the lambdas' bodies, or null if they don't decide.
+		/// </summary>
+		private static MethodData FindBestMethodForLambdas(IEnumerable<MethodData> methods, Expression[] args)
 		{
-			return args.Zip(method.PromotedParameters, (arg, promoted) => !(arg is InterpreterExpression lambda)
-				|| (promoted is LambdaExpression && lambda.IsBodyCompatibleWith(promoted.Type))).All(accepted => accepted);
+			var applicable = new List<MethodData>();
+			var isBodyRefused = false;
+
+			try
+			{
+				foreach (var method in methods)
+				{
+					try
+					{
+						// a lambda keeps the type of the last overload it was evaluated for: start again for each overload
+						var untypedArgs = args.Select(arg => arg is InterpreterExpression lambda ? lambda.WithoutType() : arg).ToArray();
+						if (!CheckIfMethodIsApplicableAndPrepareIt(method, untypedArgs))
+							continue;
+
+						applicable.Add(method);
+					}
+					catch (ParseException)
+					{
+						// the lambda's body can't be converted to the return type of this overload, but another overload may accept it
+						isBodyRefused = true;
+					}
+
+					if (!CanInferTypeArguments(method))
+						return null;
+				}
+
+				if (applicable.Count == 0)
+					return null;
+
+				if (applicable.Count == 1 && !isBodyRefused)
+					return CanBeCalled(applicable[0]) ? applicable[0] : null;
+
+				var typedArgs = args.ToArray();
+				for (var i = 0; i < args.Length; i++)
+				{
+					if (!(args[i] is InterpreterExpression lambda))
+						continue;
+
+					var type = lambda.FindBestDelegateType(applicable.Select(method => GetActualParameterType(method, i)).ToList());
+					if (type == null)
+						return null;
+
+					typedArgs[i] = Expression.Default(type);
+				}
+
+				var best = applicable.Where(method => applicable.All(other => method == other
+					|| MethodHasPriority(typedArgs, method, other)
+					|| (!MethodHasPriority(typedArgs, other, method) && HasMoreSpecificParameters(method, other)))).ToList();
+				return best.Count == 1 && CanBeCalled(best[0]) ? best[0] : null;
+			}
+			catch (ArgumentException)
+			{
+				// the body is itself a lambda, and has no type
+				return null;
+			}
 		}
 
-		private static bool IsBetterThanAllCandidates(MethodData candidate, IList<MethodData> otherCandidates, Expression[] args, bool hasLambda)
+		private static IList<ParameterInfo> GetActualParameters(MethodData method)
+		{
+			return method.MethodBase?.GetParameters() ?? method.Parameters;
+		}
+
+		private static Type GetActualParameterType(MethodData method, int argIndex)
+		{
+			var parameters = GetActualParameters(method);
+			return ReflectionExtensions.GetParameterType(parameters[Math.Min(argIndex, parameters.Count - 1)]);
+		}
+
+		// the type parameters of e.g. Func<T, List<TResult>> aren't inferred from a lambda
+		private static bool CanInferTypeArguments(MethodData method)
+		{
+			return !(method.MethodBase is MethodInfo info) || !info.IsGenericMethod || info.GetGenericMethodDefinition().GetGenericArguments()
+				.All(t => method.Parameters.Any(p => p.ParameterType == t || p.ParameterType.GetGenericArguments().Contains(t)));
+		}
+
+		// e.g. a lambda whose body is a value type can't be passed as a Func<T, object>
+		private static bool CanBeCalled(MethodData method)
+		{
+			return GetActualParameters(method).Zip(method.PromotedParameters, (p, arg) => p.ParameterType.IsAssignableFrom(arg.Type)).All(result => result);
+		}
+
+		/// <summary>
+		/// As in C#, if the parameter types are the same, Func&lt;T, int&gt; is more specific than Func&lt;T, TResult&gt;.
+		/// </summary>
+		private static bool HasMoreSpecificParameters(MethodData method, MethodData otherMethod)
+		{
+			var types = method.Parameters.Select(p => p.ParameterType).ToList();
+			var otherTypes = otherMethod.Parameters.Select(p => p.ParameterType).ToList();
+			return AreAsSpecificAs(types, otherTypes) && !AreAsSpecificAs(otherTypes, types)
+				&& GetActualParameters(method).Select(p => p.ParameterType).SequenceEqual(GetActualParameters(otherMethod).Select(p => p.ParameterType));
+		}
+
+		private static bool AreAsSpecificAs(IEnumerable<Type> types, IEnumerable<Type> otherTypes)
+		{
+			return types.Zip(otherTypes, (t, o) => o.IsGenericParameter
+				|| (!t.IsGenericParameter && AreAsSpecificAs(t.GetGenericArguments(), o.GetGenericArguments()))).All(result => result);
+		}
+
+		private static bool IsBetterThanAllCandidates(MethodData candidate, IList<MethodData> otherCandidates, Expression[] args)
 		{
 			foreach (var other in otherCandidates)
 			{
-				if (candidate == other || MethodHasPriority(args, candidate, other))
-					continue;
-
-				// neither has priority: a call with a lambda uses the more specific one, e.g. Func<T, int> rather than Func<T, TResult> in Max
-				if (!hasLambda || MethodHasPriority(args, other, candidate) || !HasMoreSpecificParameters(candidate, other))
+				if (candidate != other && !MethodHasPriority(args, candidate, other))
 					return false;
 			}
 
@@ -253,9 +345,7 @@ namespace DynamicExpresso.Resolution
 				if (otherMethodParamType.ContainsGenericParameters)
 					otherMethodParamType = otherMethod.PromotedParameters[i].Type;
 
-				var c = arg is InterpreterExpression lambda
-					? CompareLambdaConversions(lambda, methodParamType, otherMethodParamType)
-					: TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
+				var c = TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
 				if (c < 0)
 					return false;
 				if (c > 0)
@@ -299,67 +389,6 @@ namespace DynamicExpresso.Resolution
 			}
 
 			return better;
-		}
-
-		/// <summary>
-		/// Same as <see cref="TypeUtils.CompareConversions"/> for a lambda: as in C#, the better delegate type is the one
-		/// whose return type is the type of the lambda's body, or the better conversion from it.
-		/// </summary>
-		private static int CompareLambdaConversions(InterpreterExpression lambda, Type t1, Type t2)
-		{
-			if (t1 == t2)
-				return 0;
-
-			var isCompatible = lambda.IsBodyCompatibleWith(t1);
-			if (isCompatible != lambda.IsBodyCompatibleWith(t2))
-				return isCompatible ? 1 : -1;
-
-			var types1 = t1.GetGenericArguments();
-			var types2 = t2.GetGenericArguments();
-			if (!types1.Take(lambda.Parameters.Count).SequenceEqual(types2.Take(lambda.Parameters.Count)))
-				return 0;
-
-			// a Func has one more type argument than an Action, and is better
-			if (types1.Length != types2.Length)
-				return types1.Length.CompareTo(types2.Length);
-
-			var returnType1 = types1.Last();
-			var returnType2 = types2.Last();
-			var bodyType = lambda.GetBodyType(t1);
-			if (returnType1 == bodyType)
-				return 1;
-			if (returnType2 == bodyType)
-				return -1;
-
-			var c = TypeUtils.CompareConversionTargets(returnType1, returnType2);
-
-			// e.g. a ulong converts to double and decimal, and C# reports an ambiguous call: prefer decimal
-			if (c == 0)
-				return IsDecimal(returnType1).CompareTo(IsDecimal(returnType2));
-
-			// if both conversions can lose data (e.g. the body is dynamic), the wider type is better
-			return isCompatible ? c : -c;
-		}
-
-		private static bool IsDecimal(Type type)
-		{
-			return type == typeof(decimal) || type == typeof(decimal?);
-		}
-
-		/// <summary>
-		/// As in C#, Func&lt;T, int&gt; is more specific than Func&lt;T, TResult&gt;.
-		/// </summary>
-		private static bool HasMoreSpecificParameters(MethodData method, MethodData otherMethod)
-		{
-			var types = method.Parameters.Select(p => p.ParameterType).ToList();
-			var otherTypes = otherMethod.Parameters.Select(p => p.ParameterType).ToList();
-			return AreAsSpecificAs(types, otherTypes) && !AreAsSpecificAs(otherTypes, types);
-		}
-
-		private static bool AreAsSpecificAs(IEnumerable<Type> types, IEnumerable<Type> otherTypes)
-		{
-			return types.Zip(otherTypes, (t, o) => o.IsGenericParameter
-				|| (!t.IsGenericParameter && AreAsSpecificAs(t.GetGenericArguments(), o.GetGenericArguments()))).All(result => result);
 		}
 
 		private static bool UsesDefaultValues(MethodData method, int argCount)
