@@ -218,6 +218,58 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Aggregates_with_a_selector_have_the_same_type_as_in_CSharp()
+		{
+			var target = new Interpreter(_options);
+			var list = new List<string> { "abc", "de", "test" };
+			target.SetVariable("list", list);
+
+			// Is.EqualTo doesn't check the numeric type
+			void Check<T>(string expression, T expected)
+			{
+				var result = target.Eval(expression);
+				Assert.That(result, Is.TypeOf<T>(), expression);
+				Assert.That(result, Is.EqualTo(expected), expression);
+			}
+
+			Check("list.Max(s => s.Length)", list.Max(s => s.Length));
+			Check("list.Min(s => s.Length * 1.5)", list.Min(s => s.Length * 1.5));
+			Check("list.Max(s => s.Length * 2L)", list.Max(s => s.Length * 2L));
+			Check("list.Max(s => s[0])", list.Max(s => s[0]));
+			Check("list.Min(s => s)", list.Min(s => s));
+			Check("list.Sum(s => s.Length)", list.Sum(s => s.Length));
+			Check("list.Sum(s => s[0])", list.Sum(s => s[0]));
+			Check("list.Sum(s => s.Length * 1.5m)", list.Sum(s => s.Length * 1.5m));
+			Check("list.Sum(s => s.Length) / 2", list.Sum(s => s.Length) / 2);
+			Check("list.Average(s => s.Length)", list.Average(s => s.Length));
+			Check("list.Max(s => s.Max(c => c))", list.Max(s => s.Max(c => c)));
+		}
+
+		[Test]
+		public void Sum_and_Average_of_ulong()
+		{
+			var target = new Interpreter(_options);
+			target.SetVariable("list", new List<ulong> { 3, 1, 2 });
+
+			// C# reports an ambiguous call, because ulong converts to float, double and decimal
+			Assert.That(target.Eval("list.Sum(x => x)"), Is.TypeOf<decimal>().And.EqualTo(6));
+			Assert.That(target.Eval("list.Average(x => x)"), Is.TypeOf<decimal>().And.EqualTo(2));
+		}
+
+		[Test]
+		public void Lambda_body_that_no_overload_accepts()
+		{
+			var target = new Interpreter(_options);
+			target.Reference(typeof(DayOfWeek));
+			target.SetVariable("list", new List<string> { "abc" });
+
+			Assert.Throws<ParseException>(() => target.Parse("list.Where(s => s.Length)"));
+			Assert.Throws<ParseException>(() => target.Parse("list.Sum(s => s)"));
+			Assert.Throws<ParseException>(() => target.Parse("list.Sum(s => DayOfWeek.Friday)"));
+			Assert.Throws<ParseException>(() => target.Parse("list.Max(s => s.Unknown)"));
+		}
+
+		[Test]
 		public void Parent_scope_variable()
 		{
 			var target = new Interpreter(_options);

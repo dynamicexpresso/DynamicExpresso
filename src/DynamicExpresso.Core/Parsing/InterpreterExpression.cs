@@ -64,6 +64,60 @@ namespace DynamicExpresso.Parsing
 			return lambdaExpr;
 		}
 
+		/// <summary>
+		/// Returns a copy of this lambda that wasn't evaluated yet.
+		/// </summary>
+		internal InterpreterExpression WithoutType()
+		{
+			var lambda = (InterpreterExpression)MemberwiseClone();
+			lambda._type = ReflectionExtensions.GetFuncType(_parameters.Count);
+			return lambda;
+		}
+
+		/// <summary>
+		/// Returns the delegate type that C# prefers for this lambda, or null if the type of the lambda's body doesn't decide.
+		/// </summary>
+		internal Type FindBestDelegateType(IList<Type> delegateTypes)
+		{
+			var signatures = delegateTypes.Select(t => t.GetMethod("Invoke")).ToList();
+			var parameterTypes = signatures.Select(s => s.GetParameters().Select(p => p.ParameterType).ToList()).ToList();
+
+			if (parameterTypes.Any(p => !p.SequenceEqual(parameterTypes[0])))
+				return null;
+
+			var parameters = _parameters.Zip(parameterTypes[0], (p, type) => new Parameter(p.Name, type)).ToArray();
+			var lambda = _interpreter.Parse(_expressionText, parameters);
+			var body = lambda.Expression;
+
+			// null, or a dynamic expression
+			if (body.Type == typeof(object))
+				return null;
+
+			// a body that uses no parameter can be a constant, which has more implicit conversions than its type (e.g. 1 to short)
+			var canBeConstant = !lambda.UsedParameters.Any();
+
+			bool IsApplicable(Type returnType) => returnType == body.Type || (!canBeConstant
+				&& (returnType == typeof(void) ? body is MethodCallExpression : TypeUtils.IsCompatibleWith(body.Type, returnType)));
+
+			var returnTypes = signatures.Select(s => s.ReturnType).Where(IsApplicable).Distinct().ToList();
+			var best = returnTypes.FirstOrDefault(t => returnTypes.All(other => t == other || IsBetterReturnType(body.Type, t, other)));
+			return best == null ? null : delegateTypes[signatures.FindIndex(s => s.ReturnType == best)];
+		}
+
+		private static bool IsBetterReturnType(Type bodyType, Type type, Type other)
+		{
+			// any Func is better than an Action
+			if (type == typeof(void) || other == typeof(void))
+				return other == typeof(void);
+
+			if (type == bodyType || TypeUtils.IsCompatibleWith(type, other))
+				return true;
+
+			// a ulong converts to double and decimal, and C# reports an ambiguous call: prefer decimal
+			return (bodyType == typeof(ulong) || bodyType == typeof(ulong?))
+				&& (type == typeof(decimal) || type == typeof(decimal?)) && !TypeUtils.IsCompatibleWith(other, type);
+		}
+
 		internal bool IsCompatibleWithDelegate(Type target)
 		{
 			if (!target.IsGenericType || target.BaseType != typeof(MulticastDelegate))
