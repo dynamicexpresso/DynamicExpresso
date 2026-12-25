@@ -504,6 +504,40 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Overload_with_more_specific_type_is_preferred_over_object()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter()
+				.SetVariable("x", x)
+				.SetVariable("b", (byte)1)
+				.SetVariable("sb", (sbyte)1)
+				.SetVariable("sh", (short)1)
+				.SetVariable("f", 1f)
+				.SetVariable("m", 1m);
+
+			// like C#, a widening numeric conversion wins over boxing
+			Assert.That(target.Eval("x.OverloadWithObject(b)"), Is.EqualTo(x.OverloadWithObject((byte)1)));
+			Assert.That(target.Eval("x.OverloadWithObject(sb)"), Is.EqualTo(x.OverloadWithObject((sbyte)1)));
+			Assert.That(target.Eval("x.OverloadWithObject(sh)"), Is.EqualTo(x.OverloadWithObject((short)1)));
+			Assert.That(target.Eval("x.OverloadWithObject('a')"), Is.EqualTo(x.OverloadWithObject('a')));
+			Assert.That(target.Eval("x.OverloadWithObject(f)"), Is.EqualTo(x.OverloadWithObject(1f)));
+
+			// object is used when there is no better conversion
+			Assert.That(target.Eval("x.OverloadWithObject(m)"), Is.EqualTo(x.OverloadWithObject(1m)));
+			Assert.That(target.Eval("x.OverloadWithObject(true)"), Is.EqualTo(x.OverloadWithObject(true)));
+		}
+
+		[Test]
+		public void Overload_with_more_specific_type_is_preferred_for_null()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("o", null, typeof(object));
+
+			Assert.That(target.Eval("x.OverloadWithObject(null)"), Is.EqualTo(x.OverloadWithObject(null)));
+			Assert.That(target.Eval("x.OverloadWithObject(o)"), Is.EqualTo(x.OverloadWithObject((object)null)));
+		}
+
+		[Test]
 		public void Method_overload_generic_vs_non_generic()
 		{
 			var target = new Interpreter();
@@ -632,6 +666,26 @@ namespace DynamicExpresso.UnitTest
 			public string MethodWithOptionalNullParam(string param1, string param2 = null)
 			{
 				return string.Format("{0} {1}", param1, param2 ?? "(null)");
+			}
+
+			public string OverloadWithObject(object a)
+			{
+				return "object";
+			}
+
+			public string OverloadWithObject(int a)
+			{
+				return "int";
+			}
+
+			public string OverloadWithObject(double a)
+			{
+				return "double";
+			}
+
+			public string OverloadWithObject(string a)
+			{
+				return "string";
 			}
 
 			public string OverloadWithOptionalParam(int a)

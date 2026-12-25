@@ -235,7 +235,8 @@ namespace DynamicExpresso.Resolution
 				if (otherMethodParamType.ContainsGenericParameters)
 					otherMethodParamType = otherMethod.PromotedParameters[i].Type;
 
-				var c = TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
+				var argType = arg == ParserConstants.NullLiteralExpression ? null : arg.Type;
+				var c = TypeUtils.CompareConversions(argType, methodParamType, otherMethodParamType);
 				if (c < 0)
 					return false;
 				if (c > 0)
