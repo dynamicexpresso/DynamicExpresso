@@ -244,21 +244,24 @@ namespace DynamicExpresso.Reflection
 		// Return 1 if s -> t1 is a better conversion than s -> t2
 		// Return -1 if s -> t2 is a better conversion than s -> t1
 		// Return 0 if neither conversion is better
+		// s is null for the null literal, which has no type
 		public static int CompareConversions(Type s, Type t1, Type t2)
 		{
 			if (t1 == t2) return 0;
 			if (s == t1) return 1;
 			if (s == t2) return -1;
 
-			var assignableT1 = t1.IsAssignableFrom(s);
-			var assignableT2 = t2.IsAssignableFrom(s);
-			if (assignableT1 && !assignableT2) return 1;
-			if (assignableT2 && !assignableT1) return -1;
-
+			// the more specific type is better: this must be checked before IsAssignableFrom,
+			// because any type can be assigned to object
 			var compatibleT1T2 = IsCompatibleWith(t1, t2);
 			var compatibleT2T1 = IsCompatibleWith(t2, t1);
 			if (compatibleT1T2 && !compatibleT2T1) return 1;
 			if (compatibleT2T1 && !compatibleT1T2) return -1;
+
+			var assignableT1 = t1.IsAssignableFrom(s);
+			var assignableT2 = t2.IsAssignableFrom(s);
+			if (assignableT1 && !assignableT2) return 1;
+			if (assignableT2 && !assignableT1) return -1;
 
 			if (IsSignedIntegralType(t1) && IsUnsignedIntegralType(t2)) return 1;
 			if (IsSignedIntegralType(t2) && IsUnsignedIntegralType(t1)) return -1;
