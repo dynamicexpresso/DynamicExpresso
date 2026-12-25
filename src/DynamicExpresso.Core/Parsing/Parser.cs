@@ -724,7 +724,11 @@ namespace DynamicExpresso.Parsing
 		private Expression ParsePrimary()
 		{
 			var tokenPos = _token.pos;
-			var expr = ParsePrimaryStart();
+			return ParsePostfixOperators(ParsePrimaryStart(), tokenPos);
+		}
+
+		private Expression ParsePostfixOperators(Expression expr, int tokenPos)
+		{
 			while (true)
 			{
 				if (_token.id == TokenId.Dot)
@@ -743,7 +747,7 @@ namespace DynamicExpresso.Parsing
 
 						// ?. operator changes value types to nullable types
 						// the member access should be resolved on the underlying type
-						var memberAccess = GenerateNullableTypeConversion(ParseMemberAccess(GenerateGetNullableValue(expr)));
+						var memberAccess = ParseNullConditionalTail(ParseMemberAccess(GenerateGetNullableValue(expr)), tokenPos);
 						var nullExpr = ParserConstants.NullLiteralExpression;
 						CheckAndPromoteOperands(ParseSignatures.EqualitySignatures, ref expr, ref nullExpr);
 						expr = GenerateConditional(GenerateEqual(expr, nullExpr), ParserConstants.NullLiteralExpression, memberAccess, _token.pos);
@@ -752,7 +756,7 @@ namespace DynamicExpresso.Parsing
 					{
 						// ?[ operator changes value types to nullable types
 						// the member access should be resolved on the underlying type
-						var elementAccess = GenerateNullableTypeConversion(ParseElementAccess(GenerateGetNullableValue(expr)));
+						var elementAccess = ParseNullConditionalTail(ParseElementAccess(GenerateGetNullableValue(expr)), tokenPos);
 						var nullExpr = ParserConstants.NullLiteralExpression;
 						CheckAndPromoteOperands(ParseSignatures.EqualitySignatures, ref expr, ref nullExpr);
 						expr = GenerateConditional(GenerateEqual(expr, nullExpr), ParserConstants.NullLiteralExpression, elementAccess, _token.pos);
@@ -780,6 +784,16 @@ namespace DynamicExpresso.Parsing
 				}
 			}
 			return expr;
+		}
+
+		private Expression ParseNullConditionalTail(Expression access, int tokenPos)
+		{
+			// Like C#, a null receiver skips the rest of the chain. Value types are excluded
+			// because the following members are resolved on Nullable<T> (e.g. .HasValue).
+			if (!access.Type.IsValueType)
+				access = ParsePostfixOperators(access, tokenPos);
+
+			return GenerateNullableTypeConversion(access);
 		}
 
 		/// <summary>

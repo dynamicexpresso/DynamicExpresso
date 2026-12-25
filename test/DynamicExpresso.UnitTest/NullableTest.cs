@@ -281,5 +281,33 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(lambda.Invoke(), Is.EqualTo(a - b));
 			Assert.That(lambda.ReturnType, Is.EqualTo(typeof(TimeSpan?)));
 		}
+
+		[TestCase("x?.Inner.Name")]
+		[TestCase("x?.Inner.Name.Length")]
+		[TestCase("x?.Inner.Name.Length.ToString()")]
+		[TestCase("x?.Inner.GetName()")]
+		[TestCase("x?.Inner.Items[0]")]
+		[TestCase("x?[0].Name.Length")]
+		[TestCase("x?.Inner?.Name.Length")]
+		public void NullConditional_SkipsTheRestOfTheChain(string expression)
+		{
+			var interpreter = new Interpreter();
+			var lambda = interpreter.Parse(expression, new Parameter("x", typeof(Node)));
+
+			Assert.That(lambda.Invoke((Node)null), Is.Null);
+
+			var node = new Node { Name = "abc", Items = new[] { 1 } };
+			node.Inner = node;
+			Assert.That(lambda.Invoke(node), Is.Not.Null);
+		}
+
+		private class Node
+		{
+			public Node Inner { get; set; }
+			public string Name { get; set; }
+			public int[] Items { get; set; }
+			public Node this[int index] => this;
+			public string GetName() => Name;
+		}
 	}
 }
