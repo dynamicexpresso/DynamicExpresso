@@ -52,6 +52,9 @@ namespace DynamicExpresso.Parsing
 		// integer literals parsed from the expression text, used for implicit constant conversions
 		private readonly HashSet<Expression> _integerLiterals = new HashSet<Expression>();
 
+		// null-conditional chains, kept so that they can still be assigned to
+		private readonly Dictionary<Expression, Expression> _unguarded = new Dictionary<Expression, Expression>();
+
 		private Parser(ParserArguments arguments)
 		{
 			_arguments = arguments;
@@ -256,6 +259,7 @@ namespace DynamicExpresso.Parsing
 				if (!_arguments.Settings.AssignmentOperators.HasFlag(AssignmentOperators.AssignmentEqual))
 					throw new AssignmentOperatorDisabledException("=", _token.pos);
 
+				left = Unguard(left);
 				Func<Expression, Expression> assignLeftDynamic = null;
 				if (!IsWritable(left) && !IsDynamicWritable(left, out assignLeftDynamic))
 					throw ParseException.Create(_token.pos, ErrorMessages.ExpressionMustBeWritable);
@@ -747,19 +751,13 @@ namespace DynamicExpresso.Parsing
 
 						// ?. operator changes value types to nullable types
 						// the member access should be resolved on the underlying type
-						var memberAccess = ParseNullConditionalTail(ParseMemberAccess(GenerateGetNullableValue(expr)), tokenPos);
-						var nullExpr = ParserConstants.NullLiteralExpression;
-						CheckAndPromoteOperands(ParseSignatures.EqualitySignatures, ref expr, ref nullExpr);
-						expr = GenerateConditional(GenerateEqual(expr, nullExpr), ParserConstants.NullLiteralExpression, memberAccess, _token.pos);
+						expr = ParseNullConditionalTail(expr, ParseMemberAccess(GenerateGetNullableValue(expr)), tokenPos);
 					}
 					else if (_token.id == TokenId.OpenBracket)
 					{
 						// ?[ operator changes value types to nullable types
 						// the member access should be resolved on the underlying type
-						var elementAccess = ParseNullConditionalTail(ParseElementAccess(GenerateGetNullableValue(expr)), tokenPos);
-						var nullExpr = ParserConstants.NullLiteralExpression;
-						CheckAndPromoteOperands(ParseSignatures.EqualitySignatures, ref expr, ref nullExpr);
-						expr = GenerateConditional(GenerateEqual(expr, nullExpr), ParserConstants.NullLiteralExpression, elementAccess, _token.pos);
+						expr = ParseNullConditionalTail(expr, ParseElementAccess(GenerateGetNullableValue(expr)), tokenPos);
 					}
 				}
 				else if (_token.id == TokenId.OpenBracket)
@@ -786,14 +784,55 @@ namespace DynamicExpresso.Parsing
 			return expr;
 		}
 
-		private Expression ParseNullConditionalTail(Expression access, int tokenPos)
+		private Expression ParseNullConditionalTail(Expression receiver, Expression access, int tokenPos)
 		{
-			// Like C#, a null receiver skips the rest of the chain. Value types are excluded
-			// because the following members are resolved on Nullable<T> (e.g. .HasValue).
-			if (!access.Type.IsValueType)
-				access = ParsePostfixOperators(access, tokenPos);
+			// Value types keep their members on Nullable<T> (e.g. .HasValue), and dynamic members stay as they were
+			var tail = access.Type.IsValueType || access.NodeType == ExpressionType.Dynamic
+				? access
+				: ParsePostfixOperators(access, tokenPos);
 
-			return GenerateNullableTypeConversion(access);
+			if (tail == access)
+				return GenerateNullGuard(receiver, GenerateNullableTypeConversion(access));
+
+			// The tail with only its first member guarded: same type as the whole chain, and writable
+			var unguarded = new ExpressionReplacer(access, GenerateNullGuard(receiver, access)).Visit(Unguard(tail));
+
+			// Like C#, a null receiver skips the rest of the chain, unless that would change its type
+			if (tail.Type.IsValueType && !TypeUtils.IsNullableType(tail.Type))
+				return unguarded;
+
+			var guarded = GenerateNullGuard(receiver, tail);
+			_unguarded[guarded] = unguarded;
+			return guarded;
+		}
+
+		private Expression GenerateNullGuard(Expression receiver, Expression access)
+		{
+			Expression nullExpr = ParserConstants.NullLiteralExpression;
+			CheckAndPromoteOperands(ParseSignatures.EqualitySignatures, ref receiver, ref nullExpr);
+			return GenerateConditional(GenerateEqual(receiver, nullExpr), ParserConstants.NullLiteralExpression, access, _token.pos);
+		}
+
+		private Expression Unguard(Expression expr)
+		{
+			return _unguarded.TryGetValue(expr, out var unguarded) ? unguarded : expr;
+		}
+
+		private sealed class ExpressionReplacer : ExpressionVisitor
+		{
+			private readonly Expression _from;
+			private readonly Expression _to;
+
+			public ExpressionReplacer(Expression from, Expression to)
+			{
+				_from = from;
+				_to = to;
+			}
+
+			public override Expression Visit(Expression node)
+			{
+				return node == _from ? _to : base.Visit(node);
+			}
 		}
 
 		/// <summary>
