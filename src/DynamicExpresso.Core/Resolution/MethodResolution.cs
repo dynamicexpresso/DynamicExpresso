@@ -317,7 +317,24 @@ namespace DynamicExpresso.Resolution
 
 						// we have inferred all types, update the method definition
 						genericMethod = MakeGenericMethod(method);
+						if (genericMethod == null)
+							return false;
+
+						actualMethodParameters = genericMethod.GetParameters();
 					}
+				}
+
+				// arguments passed directly to a type parameter were not promoted before its type was inferred
+				for (var i = 0; i < method.PromotedParameters.Count; i++)
+				{
+					if (!method.Parameters[i].ParameterType.IsGenericParameter)
+						continue;
+
+					var promoted = ExpressionUtils.PromoteExpression(method.PromotedParameters[i], actualMethodParameters[i].ParameterType);
+					if (promoted == null)
+						return false;
+
+					method.PromotedParameters[i] = promoted;
 				}
 
 				method.MethodBase = genericMethod;

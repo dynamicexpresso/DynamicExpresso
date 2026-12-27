@@ -537,6 +537,20 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Generic_overload_is_ignored_if_an_argument_does_not_fit_the_inferred_type()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("b", (byte)1);
+
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric(null, 1, "x")));
+			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, "x")));
+
+			// the generic overloads are still used when the arguments fit
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, 2)"), Is.EqualTo(x.OverloadWithGeneric(null, 1, 2)));
+			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, 2.5)"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, 2.5)));
+		}
+
+		[Test]
 		public void Method_overload_generic_vs_non_generic()
 		{
 			var target = new Interpreter();
@@ -685,6 +699,21 @@ namespace DynamicExpresso.UnitTest
 			public string OverloadWithObject(string a)
 			{
 				return "string";
+			}
+
+			public string OverloadWithGeneric<T>(string key, T a, T b)
+			{
+				return "string " + typeof(T).Name;
+			}
+
+			public string OverloadWithGeneric<T>(int key, T a, T b)
+			{
+				return "int " + typeof(T).Name;
+			}
+
+			public string OverloadWithGeneric(object key, int a, string b)
+			{
+				return "object";
 			}
 
 			public string OverloadWithOptionalParam(int a)
