@@ -100,13 +100,57 @@ namespace DynamicExpresso
 					knownIdentifiers.Add(knownIdentifier);
 				else if (lambdaParameters.TryGetValue(identifier, out var knownLambdaParam))
 					knownIdentifiers.Add(knownLambdaParam);
-				else if (_settings.KnownTypes.TryGetValue(identifier, out var knownType))
+				else if (_settings.KnownTypes.TryGetValue(identifier, out var knownType) ||
+					TryGetGenericType(expression, idGroup, out knownType))
 					knownTypes.Add(knownType);
 				else
 					unknownIdentifiers.Add(identifier);
 			}
 
 			return new IdentifiersInfo(unknownIdentifiers, knownIdentifiers, knownTypes);
+		}
+
+		private bool TryGetGenericType(string expression, Group identifier, out ReferenceType type)
+		{
+			type = null;
+			var i = identifier.Index + identifier.Length;
+			while (i < expression.Length && char.IsWhiteSpace(expression[i]))
+				i++;
+
+			if (i == expression.Length || expression[i] != '<')
+				return false;
+
+			// Only commas outside nested type arguments and array ranks affect this type's arity.
+			var arity = 1;
+			var depth = 0;
+			for (i++; i < expression.Length; i++)
+			{
+				var c = expression[i];
+				switch (c)
+				{
+					case '<':
+					case '[':
+						depth++;
+						break;
+					case '>' when depth == 0:
+						return _settings.KnownTypes.TryGetValue($"{identifier.Value}`{arity}", out type);
+					case '>':
+					case ']':
+						depth--;
+						break;
+					case ',':
+						if (depth == 0)
+							arity++;
+						break;
+					default:
+						// A less-than comparison can also follow an identifier.
+						if (!char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && c != '_' && c != '@' && c != '?')
+							return false;
+						break;
+				}
+			}
+
+			return false;
 		}
 
 		private static string PrepareExpression(string expression)
