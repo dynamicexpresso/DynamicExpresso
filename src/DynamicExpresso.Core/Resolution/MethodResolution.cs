@@ -330,8 +330,10 @@ namespace DynamicExpresso.Resolution
 					if (!method.Parameters[i].ParameterType.IsGenericParameter)
 						continue;
 
-					var promoted = ExpressionUtils.PromoteExpression(method.PromotedParameters[i], actualMethodParameters[i].ParameterType);
-					if (promoted == null)
+					// PromoteExpression can return another type, e.g. List<int> for List<long>
+					var actualType = actualMethodParameters[i].ParameterType;
+					var promoted = ExpressionUtils.PromoteExpression(method.PromotedParameters[i], actualType);
+					if (promoted == null || !actualType.IsAssignableFrom(promoted.Type))
 						return false;
 
 					method.PromotedParameters[i] = promoted;

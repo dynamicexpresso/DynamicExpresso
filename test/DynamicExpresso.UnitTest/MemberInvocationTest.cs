@@ -545,6 +545,12 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric(null, 1, "x")));
 			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, "x")));
 
+			// T is inferred as List<long>, which List<int> does not fit
+			var ints = new List<int>();
+			var longs = new List<long>();
+			target.SetVariable("ints", ints).SetVariable("longs", longs);
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, ints, longs)"), Is.EqualTo(x.OverloadWithGeneric(null, ints, longs)));
+
 			// the generic overloads are still used when the arguments fit
 			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, 2)"), Is.EqualTo(x.OverloadWithGeneric(null, 1, 2)));
 			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, 2.5)"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, 2.5)));
@@ -709,6 +715,11 @@ namespace DynamicExpresso.UnitTest
 			public string OverloadWithGeneric<T>(int key, T a, T b)
 			{
 				return "int " + typeof(T).Name;
+			}
+
+			public string OverloadWithGeneric(object key, List<int> a, List<long> b)
+			{
+				return "object";
 			}
 
 			public string OverloadWithGeneric(object key, int a, string b)
