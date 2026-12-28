@@ -270,6 +270,20 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Deeply_nested_lambdas()
+		{
+			var target = new Interpreter(_options);
+			target.SetVariable("list", new List<string> { "abc" });
+
+			// if each lambda was parsed twice, every level would double the time
+			var expression = "list";
+			for (var i = 0; i < 25; i++)
+				expression = $"list.SelectMany(s{i} => {expression}).ToList()";
+
+			Assert.That(target.Eval(expression), Is.EqualTo(new[] { "abc" }));
+		}
+
+		[Test]
 		public void Parent_scope_variable()
 		{
 			var target = new Interpreter(_options);

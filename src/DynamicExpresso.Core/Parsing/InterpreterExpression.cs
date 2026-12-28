@@ -15,6 +15,10 @@ namespace DynamicExpresso.Parsing
 		private readonly IList<Parameter> _parameters;
 		private Type _type;
 
+		// shared with the copies created by WithoutType: a lambda is parsed once per delegate type,
+		// because parsing it again for each evaluation is exponential for nested lambdas
+		private readonly Dictionary<Type, LambdaExpression> _parsedLambdas = new Dictionary<Type, LambdaExpression>();
+
 		public InterpreterExpression(ParserArguments parserArguments, string expressionText, params ParameterWithPosition[] parameters)
 		{
 			var settings = parserArguments.Settings.Clone();
@@ -59,7 +63,12 @@ namespace DynamicExpresso.Parsing
 			if (!IsCompatibleWithDelegate(delegateType))
 				return null;
 
-			var lambdaExpr = _interpreter.ParseAsExpression(delegateType, _expressionText, _parameters.Select(p => p.Name).ToArray());
+			if (!_parsedLambdas.TryGetValue(delegateType, out var lambdaExpr))
+			{
+				lambdaExpr = _interpreter.ParseAsExpression(delegateType, _expressionText, _parameters.Select(p => p.Name).ToArray());
+				_parsedLambdas.Add(delegateType, lambdaExpr);
+			}
+
 			_type = lambdaExpr.Type;
 			return lambdaExpr;
 		}
