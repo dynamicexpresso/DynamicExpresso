@@ -556,9 +556,8 @@ Other related projects include:
 [GitHub Actions](.github/workflows/ci.yml) builds and tests changes pushed to
 `master` and pull requests targeting `master`.
 
-The [publishing workflow](.github/workflows/publish.yml) runs when a GitHub release
-is created or when triggered manually. It publishes packages to GitHub Packages
-and, unless the run is marked as a snapshot, to NuGet.org.
+See [Releases and package publishing](CONTRIBUTING.md#releases-and-package-publishing)
+for details on snapshot and official releases.
 
 ## Contributing
 

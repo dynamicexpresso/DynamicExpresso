@@ -54,3 +54,17 @@ and [security restrictions](README.md#security), including the default limits on
 - Describe the behavior before and after the change. For parser changes, include a small example expression and its expected result or error.
 - Add a regression test for each bug fix. Cover invalid inputs as well as valid ones where relevant.
 - Update the [README](README.md) for changes to supported syntax, public APIs, interpreter options or documented behavior.
+
+## Releases and package publishing
+
+Creating a [GitHub release](https://github.com/dynamicexpresso/DynamicExpresso/releases)
+automatically triggers the [publishing workflow](.github/workflows/publish.yml)
+for an official release.
+
+| Release type | GitHub Packages | NuGet.org |
+| --- | --- | --- |
+| Snapshot | Yes | No |
+| Official | Yes | Yes |
+
+Manual runs default to a snapshot of `master`. To publish from a different
+branch, tag or commit, set `ref`. For an official release, set `isSnapshot` to `false`.
