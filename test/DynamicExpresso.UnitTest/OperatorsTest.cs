@@ -670,6 +670,37 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Enum_and_literal_zero()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(DayOfWeek));
+			target.Reference(typeof(ByteEnum));
+
+			Assert.That(target.Eval("DayOfWeek.Sunday == 0"), Is.EqualTo(true));
+			Assert.That(target.Eval("0 != DayOfWeek.Sunday"), Is.EqualTo(false));
+			Assert.That(target.Eval("DayOfWeek.Friday > 0"), Is.EqualTo(true));
+			Assert.That(target.Eval("0 >= DayOfWeek.Friday"), Is.EqualTo(false));
+			Assert.That(target.Eval("(ByteEnum.C & ByteEnum.A) != 0"), Is.EqualTo((ByteEnum.C & ByteEnum.A) != 0));
+			Assert.That(target.Eval("(ByteEnum.A & ByteEnum.A) != 0"), Is.EqualTo(true));
+			Assert.That(target.Eval("ByteEnum.A | 0"), Is.EqualTo(ByteEnum.A));
+			Assert.That(target.Eval("0 & ByteEnum.A"), Is.EqualTo((ByteEnum)0));
+
+			var parameters = new[]
+			{
+				new Parameter("n", typeof(DayOfWeek?), null),
+				new Parameter("s", typeof(DayOfWeek?), DayOfWeek.Sunday),
+				new Parameter("i", 0)
+			};
+			Assert.That(target.Eval("n == 0", parameters), Is.EqualTo(false));
+			Assert.That(target.Eval("n != 0", parameters), Is.EqualTo(true));
+			Assert.That(target.Eval("s == 0", parameters), Is.EqualTo(true));
+
+			// only the literal zero converts to an enum
+			Assert.Throws<ParseException>(() => target.Eval("DayOfWeek.Monday == 1"));
+			Assert.Throws<ParseException>(() => target.Eval("s == i", parameters));
+		}
+
+		[Test]
 		public void Enum_addition_and_subtraction()
 		{
 			var target = new Interpreter();

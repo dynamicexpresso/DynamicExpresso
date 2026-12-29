@@ -2264,6 +2264,13 @@ namespace DynamicExpresso.Parsing
 			if (IsDynamicExpression(left) || IsDynamicExpression(right))
 				return GenerateBinaryDynamic(binaryType, left, right);
 
+			// E + 0 and E - 0 are left out, the literal is an operand of the underlying type there
+			if (binaryType != ExpressionType.Add && binaryType != ExpressionType.Subtract)
+			{
+				left = PromoteZeroLiteralToEnum(left, right.Type);
+				right = PromoteZeroLiteralToEnum(right, left.Type);
+			}
+
 			// enum operations are not resolved properly by Linq
 			var enumOperation = GenerateBinaryEnums(binaryType, left, right);
 			if (enumOperation != null)
@@ -2430,6 +2437,20 @@ namespace DynamicExpresso.Parsing
 			}
 
 			return Expression.Convert(expr, lifted ? TypeUtils.MakeNullable(operationType) : operationType);
+		}
+
+		// C# implicit enumeration conversion: the integer literal 0 converts to any enum type
+		private Expression PromoteZeroLiteralToEnum(Expression expr, Type otherOperandType)
+		{
+			var enumType = GetEnumType(otherOperandType);
+			if (enumType == null || !_integerLiterals.Contains(expr))
+				return expr;
+
+			var value = ((ConstantExpression)expr).Value;
+			if (Convert.ToDecimal(value, CultureInfo.InvariantCulture) != 0)
+				return expr;
+
+			return Expression.Constant(Enum.ToObject(enumType, 0), otherOperandType);
 		}
 
 		private static Type GetEnumType(Type type)
