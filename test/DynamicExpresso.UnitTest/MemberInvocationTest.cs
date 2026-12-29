@@ -557,6 +557,22 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Generic_overload_is_ignored_if_an_argument_does_not_fit_the_constructed_type()
+		{
+			var x = new MyTestService();
+			var ints = new List<int>();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("b", (byte)1).SetVariable("ints", ints);
+
+			// T is inferred as string, and List<int> does not fit List<string>
+			Assert.That(target.Eval("x.OverloadWithGenericList(null, ints, \"x\")"), Is.EqualTo(x.OverloadWithGenericList(null, ints, "x")));
+			Assert.That(target.Eval("x.OverloadWithGenericList(b, ints, \"x\")"), Is.EqualTo(x.OverloadWithGenericList((byte)1, ints, "x")));
+
+			// the generic overloads are still used when the arguments fit
+			Assert.That(target.Eval("x.OverloadWithGenericList(null, ints, 1)"), Is.EqualTo(x.OverloadWithGenericList(null, ints, 1)));
+			Assert.That(target.Eval("x.OverloadWithGenericList(b, ints, 1)"), Is.EqualTo(x.OverloadWithGenericList((byte)1, ints, 1)));
+		}
+
+		[Test]
 		public void Method_overload_generic_vs_non_generic()
 		{
 			var target = new Interpreter();
@@ -723,6 +739,21 @@ namespace DynamicExpresso.UnitTest
 			}
 
 			public string OverloadWithGeneric(object key, int a, string b)
+			{
+				return "object";
+			}
+
+			public string OverloadWithGenericList<T>(string key, List<T> a, T b)
+			{
+				return "string " + typeof(T).Name;
+			}
+
+			public string OverloadWithGenericList<T>(int key, List<T> a, T b)
+			{
+				return "int " + typeof(T).Name;
+			}
+
+			public string OverloadWithGenericList(object key, List<int> a, string b)
 			{
 				return "object";
 			}

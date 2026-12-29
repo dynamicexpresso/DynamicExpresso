@@ -324,10 +324,10 @@ namespace DynamicExpresso.Resolution
 					}
 				}
 
-				// arguments passed directly to a type parameter were not promoted before its type was inferred
+				// the types of these parameters, e.g. T or List<T>, were not known before T was inferred
 				for (var i = 0; i < method.PromotedParameters.Count; i++)
 				{
-					if (!method.Parameters[i].ParameterType.IsGenericParameter)
+					if (!method.Parameters[i].ParameterType.ContainsGenericParameters)
 						continue;
 
 					// PromoteExpression can return another type, e.g. List<int> for List<long>
