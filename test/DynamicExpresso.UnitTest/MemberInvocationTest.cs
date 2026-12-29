@@ -503,6 +503,76 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Overload_with_more_specific_type_is_preferred_over_object()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter()
+				.SetVariable("x", x)
+				.SetVariable("b", (byte)1)
+				.SetVariable("sb", (sbyte)1)
+				.SetVariable("sh", (short)1)
+				.SetVariable("f", 1f)
+				.SetVariable("m", 1m);
+
+			// like C#, a widening numeric conversion wins over boxing
+			Assert.That(target.Eval("x.OverloadWithObject(b)"), Is.EqualTo(x.OverloadWithObject((byte)1)));
+			Assert.That(target.Eval("x.OverloadWithObject(sb)"), Is.EqualTo(x.OverloadWithObject((sbyte)1)));
+			Assert.That(target.Eval("x.OverloadWithObject(sh)"), Is.EqualTo(x.OverloadWithObject((short)1)));
+			Assert.That(target.Eval("x.OverloadWithObject('a')"), Is.EqualTo(x.OverloadWithObject('a')));
+			Assert.That(target.Eval("x.OverloadWithObject(f)"), Is.EqualTo(x.OverloadWithObject(1f)));
+
+			// object is used when there is no better conversion
+			Assert.That(target.Eval("x.OverloadWithObject(m)"), Is.EqualTo(x.OverloadWithObject(1m)));
+			Assert.That(target.Eval("x.OverloadWithObject(true)"), Is.EqualTo(x.OverloadWithObject(true)));
+		}
+
+		[Test]
+		public void Overload_with_more_specific_type_is_preferred_for_null()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("o", null, typeof(object));
+
+			Assert.That(target.Eval("x.OverloadWithObject(null)"), Is.EqualTo(x.OverloadWithObject(null)));
+			Assert.That(target.Eval("x.OverloadWithObject(o)"), Is.EqualTo(x.OverloadWithObject((object)null)));
+		}
+
+		[Test]
+		public void Generic_overload_is_ignored_if_an_argument_does_not_fit_the_inferred_type()
+		{
+			var x = new MyTestService();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("b", (byte)1);
+
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric(null, 1, "x")));
+			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, \"x\")"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, "x")));
+
+			// T is inferred as List<long>, which List<int> does not fit
+			var ints = new List<int>();
+			var longs = new List<long>();
+			target.SetVariable("ints", ints).SetVariable("longs", longs);
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, ints, longs)"), Is.EqualTo(x.OverloadWithGeneric(null, ints, longs)));
+
+			// the generic overloads are still used when the arguments fit
+			Assert.That(target.Eval("x.OverloadWithGeneric(null, 1, 2)"), Is.EqualTo(x.OverloadWithGeneric(null, 1, 2)));
+			Assert.That(target.Eval("x.OverloadWithGeneric(b, 1, 2.5)"), Is.EqualTo(x.OverloadWithGeneric((byte)1, 1, 2.5)));
+		}
+
+		[Test]
+		public void Generic_overload_is_ignored_if_an_argument_does_not_fit_the_constructed_type()
+		{
+			var x = new MyTestService();
+			var ints = new List<int>();
+			var target = new Interpreter().SetVariable("x", x).SetVariable("b", (byte)1).SetVariable("ints", ints);
+
+			// T is inferred as string, and List<int> does not fit List<string>
+			Assert.That(target.Eval("x.OverloadWithGenericList(null, ints, \"x\")"), Is.EqualTo(x.OverloadWithGenericList(null, ints, "x")));
+			Assert.That(target.Eval("x.OverloadWithGenericList(b, ints, \"x\")"), Is.EqualTo(x.OverloadWithGenericList((byte)1, ints, "x")));
+
+			// the generic overloads are still used when the arguments fit
+			Assert.That(target.Eval("x.OverloadWithGenericList(null, ints, 1)"), Is.EqualTo(x.OverloadWithGenericList(null, ints, 1)));
+			Assert.That(target.Eval("x.OverloadWithGenericList(b, ints, 1)"), Is.EqualTo(x.OverloadWithGenericList((byte)1, ints, 1)));
+		}
+
+		[Test]
 		public void Method_overload_generic_vs_non_generic()
 		{
 			var target = new Interpreter();
@@ -631,6 +701,61 @@ namespace DynamicExpresso.UnitTest
 			public string MethodWithOptionalNullParam(string param1, string param2 = null)
 			{
 				return string.Format("{0} {1}", param1, param2 ?? "(null)");
+			}
+
+			public string OverloadWithObject(object a)
+			{
+				return "object";
+			}
+
+			public string OverloadWithObject(int a)
+			{
+				return "int";
+			}
+
+			public string OverloadWithObject(double a)
+			{
+				return "double";
+			}
+
+			public string OverloadWithObject(string a)
+			{
+				return "string";
+			}
+
+			public string OverloadWithGeneric<T>(string key, T a, T b)
+			{
+				return "string " + typeof(T).Name;
+			}
+
+			public string OverloadWithGeneric<T>(int key, T a, T b)
+			{
+				return "int " + typeof(T).Name;
+			}
+
+			public string OverloadWithGeneric(object key, List<int> a, List<long> b)
+			{
+				return "object";
+			}
+
+			public string OverloadWithGeneric(object key, int a, string b)
+			{
+				return "object";
+			}
+
+			public string OverloadWithGenericList<T>(string key, List<T> a, T b)
+			{
+				return "string " + typeof(T).Name;
+			}
+
+			public string OverloadWithGenericList<T>(int key, List<T> a, T b)
+			{
+				return "int " + typeof(T).Name;
+			}
+
+			public string OverloadWithGenericList(object key, List<int> a, string b)
+			{
+				return "object";
 			}
 
 			public string OverloadWithOptionalParam(int a)

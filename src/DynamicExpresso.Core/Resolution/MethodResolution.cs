@@ -317,7 +317,26 @@ namespace DynamicExpresso.Resolution
 
 						// we have inferred all types, update the method definition
 						genericMethod = MakeGenericMethod(method);
+						if (genericMethod == null)
+							return false;
+
+						actualMethodParameters = genericMethod.GetParameters();
 					}
+				}
+
+				// the types of these parameters, e.g. T or List<T>, were not known before T was inferred
+				for (var i = 0; i < method.PromotedParameters.Count; i++)
+				{
+					if (!method.Parameters[i].ParameterType.ContainsGenericParameters)
+						continue;
+
+					// PromoteExpression can return another type, e.g. List<int> for List<long>
+					var actualType = actualMethodParameters[i].ParameterType;
+					var promoted = ExpressionUtils.PromoteExpression(method.PromotedParameters[i], actualType);
+					if (promoted == null || !actualType.IsAssignableFrom(promoted.Type))
+						return false;
+
+					method.PromotedParameters[i] = promoted;
 				}
 
 				method.MethodBase = genericMethod;
@@ -345,7 +364,8 @@ namespace DynamicExpresso.Resolution
 				if (otherMethodParamType.ContainsGenericParameters)
 					otherMethodParamType = otherMethod.PromotedParameters[i].Type;
 
-				var c = TypeUtils.CompareConversions(arg.Type, methodParamType, otherMethodParamType);
+				var argType = arg == ParserConstants.NullLiteralExpression ? null : arg.Type;
+				var c = TypeUtils.CompareConversions(argType, methodParamType, otherMethodParamType);
 				if (c < 0)
 					return false;
 				if (c > 0)
