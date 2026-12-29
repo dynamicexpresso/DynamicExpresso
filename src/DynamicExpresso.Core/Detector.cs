@@ -11,21 +11,30 @@ namespace DynamicExpresso
 	{
 		private readonly ParserSettings _settings;
 
+		// Safety net, because the expression can come from an untrusted source.
+		private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(2);
+
+		// An identifier can't start in the middle of another one: the characters that are excluded before
+		// an identifier have to be the same as the characters allowed inside of it (\w is not enough,
+		// it doesn't contain \p{Nl}, \p{Mc} and \p{Cf}).
+		private const string IdentifierPart = @"\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}_";
+
 		private static readonly Regex RootIdentifierDetectionRegex =
-			new Regex(@"(?<=[^\w@]|^)(?<id>@?[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Nd}\p{Mn}\p{Mc}\p{Pc}\p{Cf}_]*)", RegexOptions.Compiled);
+			new Regex($@"(?<![{IdentifierPart}@])(?<id>@?[\p{{L}}\p{{Nl}}_][{IdentifierPart}]*)", RegexOptions.Compiled, RegexTimeout);
 
 		private static readonly string Id = RootIdentifierDetectionRegex.ToString();
 		private static readonly string Type = Id.Replace("<id>", "<type>");
+		private static readonly string LambdaParameter = $@"(?<withtype>({Type}\s+)?{Id})";
 
 		private static readonly Regex LambdaDetectionRegex =
-			new Regex($@"(\((((?<withtype>({Type}\s+)?{Id}))(\s*,\s*)?)+\)|(?<withtype>{Id}))\s*=>",
-				RegexOptions.Compiled);
+			new Regex($@"(\({LambdaParameter}(\s*,\s*{LambdaParameter})*\)|(?<withtype>{Id}))\s*=>",
+				RegexOptions.Compiled, RegexTimeout);
 
 		private static readonly Regex StringDetectionRegex =
-			new Regex(@"(?<!\\)?"".*?(?<!\\)""", RegexOptions.Compiled);
+			new Regex(@"(?<!\\)?"".*?(?<!\\)""", RegexOptions.Compiled, RegexTimeout);
 
 		private static readonly Regex CharDetectionRegex =
-			new Regex(@"(?<!\\)?'.{1,2}?(?<!\\)'", RegexOptions.Compiled);
+			new Regex(@"(?<!\\)?'.{1,2}?(?<!\\)'", RegexOptions.Compiled, RegexTimeout);
 
 		public Detector(ParserSettings settings)
 		{

@@ -338,6 +338,64 @@ namespace DynamicExpresso.UnitTest
 		}
 
 		[Test]
+		public void Detect_identifiers_inside_lambda_expression_with_whitespace_around_commas()
+		{
+			var target = new Interpreter(InterpreterOptions.Default | InterpreterOptions.LambdaExpressions);
+
+			var detectedIdentifiers = target.DetectIdentifiers("(x ,int y\n,\tz) => x + y + z");
+			Assert.That(detectedIdentifiers.UnknownIdentifiers, Is.Empty);
+
+			Assert.That(detectedIdentifiers.Identifiers.Select(i => i.Name), Is.EqualTo(new[] { "x", "y", "z" }));
+			Assert.That(detectedIdentifiers.Identifiers.ElementAt(1).Expression.Type, Is.EqualTo(typeof(int)));
+		}
+
+		[Test]
+		[TestCase("(x y z) => 1", new[] { "x", "y", "z" })]
+		[TestCase("(x, y z t) => 1", new[] { "x", "y", "z", "t" })]
+		[TestCase("(x,) => 1", new[] { "x" })]
+		public void Lambda_parameters_must_be_separated_by_commas(string code, string[] unknownIdentifiers)
+		{
+			var target = new Interpreter(InterpreterOptions.Default | InterpreterOptions.LambdaExpressions);
+
+			var detectedIdentifiers = target.DetectIdentifiers(code);
+			Assert.That(detectedIdentifiers.UnknownIdentifiers, Is.EqualTo(unknownIdentifiers));
+			Assert.That(detectedIdentifiers.Identifiers, Is.Empty);
+		}
+
+		[Test]
+		public void Detect_lambda_parameters_with_letter_numbers_marks_and_format_characters()
+		{
+			var target = new Interpreter(InterpreterOptions.Default | InterpreterOptions.LambdaExpressions);
+
+			var detectedIdentifiers = target.DetectIdentifiers("(\u2160\u2161, a\u0903b, int c\u200Dd) => 1");
+			Assert.That(detectedIdentifiers.UnknownIdentifiers, Is.Empty);
+
+			Assert.That(
+				detectedIdentifiers.Identifiers.Select(i => i.Name),
+				Is.EqualTo(new[] { "\u2160\u2161", "a\u0903b", "c\u200Dd" }));
+		}
+
+		// \w doesn't contain these characters, but an identifier can.
+		// It must not be possible to split such a name into several lambda parameters.
+		[Test]
+		[TestCase("(", "\u2160", ">b")]
+		[TestCase("(", "a\u0903", ">b")]
+		[TestCase("(", "a\u200D", ">b")]
+		[TestCase("", "\u2160", "")]
+		[TestCase("(", "a ", "")]
+		[TestCase("(", "a, ", "")]
+		[TestCase("(", "int a, ", "")]
+		public void Detection_time_doesnt_explode(string start, string repeated, string end)
+		{
+			var code = start + string.Concat(Enumerable.Repeat(repeated, 10000)) + end;
+
+			var target = new Interpreter(InterpreterOptions.Default | InterpreterOptions.LambdaExpressions);
+
+			// a regex that needs too much time throws a RegexMatchTimeoutException
+			Assert.That(() => target.DetectIdentifiers(code), Throws.Nothing);
+		}
+
+		[Test]
 		[TestCase("@class")]
 		[TestCase("français_holé")]
 		[TestCase("中文")]
