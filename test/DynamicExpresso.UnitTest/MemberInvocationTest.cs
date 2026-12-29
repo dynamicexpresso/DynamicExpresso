@@ -21,7 +21,6 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(target.Eval("x.AField"), Is.EqualTo(x.AField));
 		}
 
-		[Ignore("See issue 65")]
 		[Test]
 		public void Null_conditional_property()
 		{
