@@ -1,95 +1,111 @@
 # Dynamic Expresso
 
-[![NuGet version](https://badge.fury.io/nu/DynamicExpresso.Core.svg)](http://badge.fury.io/nu/DynamicExpresso.Core)
+[![NuGet version](https://img.shields.io/nuget/v/DynamicExpresso.Core.svg)](https://www.nuget.org/packages/DynamicExpresso.Core/)
 [![.NET CI](https://github.com/dynamicexpresso/DynamicExpresso/actions/workflows/ci.yml/badge.svg)](https://github.com/dynamicexpresso/DynamicExpresso/actions/workflows/ci.yml)
 
-Supported platforms: .NET Core 3.1, .NET 5.0 and above (including .NET 10), .NET Framework 4.6.2
+Dynamic Expresso is a .NET library that evaluates expressions written in a subset of C#.
+It parses an expression into a .NET expression tree. You can evaluate it immediately,
+reuse it with different inputs, or pass it to a LINQ provider.
 
-Dynamic Expresso is an interpreter for simple C# statements written in .NET Standard 2.0.
-Dynamic Expresso embeds its own parsing logic, really interprets C# statements by converting it to .NET lambda expressions or delegates.
+The library targets .NET Standard 2.0. CI runs tests on .NET 8, 9, 10 and .NET Framework 4.6.2.
 
-Using Dynamic Expresso developers can create scriptable applications, execute .NET code without compilation or create dynamic linq statements. 
+![Dynamic Expresso workflow](docs/workflow.png)
 
-Statements are written using a subset of C# language specifications. Global variables or parameters can be injected and used inside expressions. It doesn't generate assembly but it creates an expression tree on the fly. 
-
-![dynamic expresso workflow](https://raw.github.com/dynamicexpresso/DynamicExpresso/master/docs/workflow.png "dynamic expresso workflow")
-
-For example you can evaluate math expressions:
-```csharp
-var interpreter = new Interpreter();
-var result = interpreter.Eval("8 / 2 + 2");
-```
-or parse an expression with variables or parameters and invoke it multiple times:
-```csharp
-var interpreter = new Interpreter().SetVariable("service", new ServiceExample());
-string expression = "x > 4 ? service.OneMethod() : service.AnotherMethod()";
-Lambda parsedExpression = interpreter.Parse(expression, new Parameter("x", typeof(int)));
-var result = parsedExpression.Invoke(5);
-```
-or generate delegates and lambda expressions for LINQ queries:
-```csharp
-var prices = new [] { 5, 8, 6, 2 };
-var whereFunction = new Interpreter().ParseAsDelegate<Func<int, bool>>("arg > 5");
-var count = prices.Where(whereFunction).Count();
-```
 ## Live demo
-Dynamic Expresso live demo: [http://dynamic-expresso.azurewebsites.net/](http://dynamic-expresso.azurewebsites.net/)
+
+[Try Dynamic Expresso in your browser](https://dynamic-expresso.azurewebsites.net/).
 
 ## Quick start
-Dynamic Expresso is available on [NuGet]. You can install the package using:
 
-	PM> Install-Package DynamicExpresso.Core
+Install [DynamicExpresso.Core](https://www.nuget.org/packages/DynamicExpresso.Core/) from NuGet:
 
-Source code and symbols (.pdb files) for debugging are available on [Symbol Source].
+```sh
+dotnet add package DynamicExpresso.Core
+```
+
+Import the `DynamicExpresso` namespace and evaluate an expression:
+
+```csharp
+using DynamicExpresso;
+
+var interpreter = new Interpreter();
+var result = interpreter.Eval<int>("8 / 2 + 2"); // 6
+```
+
+Use a variable for a value that stays the same and a parameter for a value that changes between calls:
+
+```csharp
+var interpreter = new Interpreter().SetVariable("threshold", 4);
+Lambda aboveThreshold = interpreter.Parse("x > threshold", new Parameter("x", typeof(int)));
+var first = aboveThreshold.Invoke(5);  // true
+var second = aboveThreshold.Invoke(3); // false
+```
+
+You can also turn an expression into a delegate for a LINQ query:
+
+```csharp
+var prices = new[] { 5, 8, 6, 2 };
+var predicate = new Interpreter().ParseAsDelegate<Func<int, bool>>("price > 5", "price");
+var count = prices.Count(predicate); // 2
+```
 
 ## Features
-- Expressions can be written using a subset of C# syntax (see Syntax section for more information)
-- Support for variables and parameters
-- Can generate delegates or lambda expression
-- Full suite of unit tests
-- Good performance compared to other similar projects
-- Partial support of generic, params array and extension methods (only with implicit generic arguments detection)
-- Partial support of `dynamic` (`ExpandoObject` for get properties, method invocation and indexes(#142), see #72. `DynamicObject` for get properties and indexes, see #142)
-- Partial support of lambda expressions (disabled by default, because it has a slight performance penalty)
-- Case insensitive expressions (default is case sensitive)
-- Ability to discover identifiers (variables, types, parameters) of a given expression
-- Small footprint, generated expressions are managed classes, can be unloaded and can be executed in a single appdomain
-- Easy to use and deploy, it is all contained in a single assembly without other external dependencies
-- Written in .NET Standard 2.0; tested on .NET 8, 9, 10, and .NET Framework 4.6.2
-- Open source (MIT license)
+
+- [C# expression syntax and operators](#syntax-and-operators), including conditional access and null coalescing
+- Variables, parameters, custom functions and additional .NET types
+- [Delegates](#generate-dynamic-delegates) and [expression trees](#generate-lambda-expressions) for LINQ queries
+- Extension methods, `params` arrays and generic methods with inferred type arguments
+- Partial support for dynamic objects, including `ExpandoObject` and `DynamicObject`
+- Optional [lambda syntax](#lambda-expressions) and [case-insensitive lookup](#case-sensitivity)
+- [Identifier detection](#identifier-detection) before parsing
+
+Dynamic Expresso is open source under the [MIT license](LICENSE).
+The examples below use NUnit assertions to show expected results.
 
 ### Return value
-You can parse and execute void expression (without a return value) or you can return any valid .NET type. 
-When parsing an expression you can specify the expected expression return type. For example you can write:
+
+An expression can return a value or call a method that returns `void`.
+Use `Eval<T>` to specify the expected return type:
+
 ```csharp
 var target = new Interpreter();
 double result = target.Eval<double>("Math.Pow(x, y) + 5",
-				    new Parameter("x", typeof(double), 10),
-				    new Parameter("y", typeof(double), 2));
+    new Parameter("x", 10.0),
+    new Parameter("y", 2.0));
+
+Assert.That(result, Is.EqualTo(105.0));
 ```
-The built-in parser can also understand the return type of any given expression so you can check if the expression returns what you expect.
+
+To inspect the inferred return type without evaluating the expression, use
+`target.Parse("Math.Pow(10, 2)").ReturnType`.
 
 ### Variables
-Variables can be used inside expressions with `Interpreter.SetVariable` method:
+
+Use `Interpreter.SetVariable` to make a value available by name:
+
 ```csharp
 var target = new Interpreter().SetVariable("myVar", 23);
 
 Assert.That(target.Eval("myVar"), Is.EqualTo(23));
 ```
-Variables can be primitive types or custom complex types (classes, structures, delegates, arrays, collections, ...).
 
-Custom functions can be passed with delegate variables using `Interpreter.SetFunction` method:
+Variables can hold primitive values, instances of custom types, delegates, arrays or collections.
+
+Use `Interpreter.SetFunction` to expose a delegate as a named function:
+
 ```csharp
 Func<double, double, double> pow = (x, y) => Math.Pow(x, y);
 var target = new Interpreter().SetFunction("pow", pow);
 
 Assert.That(target.Eval("pow(3, 2)"), Is.EqualTo(9.0));
 ```
-Custom [Expression](http://msdn.microsoft.com/en-us/library/system.linq.expressions.expression.aspx) can be passed by using `Interpreter.SetExpression` method.
 
+Use `Interpreter.SetExpression` to bind a name to a `System.Linq.Expressions.Expression`.
 
 ### Parameters
+
 Parsed expressions can accept one or more parameters:
+
 ```csharp
 var interpreter = new Interpreter();
 
@@ -100,7 +116,9 @@ var parameters = new[] {
 
 Assert.That(interpreter.Eval("x + y", parameters), Is.EqualTo(30));
 ```
+
 Parameters can be primitive types or custom types. You can parse an expression once and invoke it multiple times with different parameter values:
+
 ```csharp
 var target = new Interpreter();
 
@@ -117,15 +135,13 @@ Assert.That(myFunc.Invoke(32, -2), Is.EqualTo(30));
 
 ### Special identifiers
 
-Either a variable or a parameter with name `this` can be referenced implicitly.
+If a variable or parameter is named `this`, you can refer to its members without the `this.` prefix.
 
 ```csharp
-class Customer { public string Name { get; set; } }
-
 var target = new Interpreter();
 
-// 'this' is treated as a special identifier and can be accessed implicitly 
-target.SetVariable("this", new Customer { Name = "John" });
+// 'this' is treated as a special identifier and can be accessed implicitly
+target.SetVariable("this", new { Name = "John" });
 
 // explicit context reference via 'this' variable
 Assert.That(target.Eval("this.Name"), Is.EqualTo("John"));
@@ -135,20 +151,20 @@ Assert.That(target.Eval("Name"), Is.EqualTo("John"));
 ```
 
 ### Built-in types and custom types
-Currently predefined types available are:
 
-	Object object 
-	Boolean bool 
-	Char char
-	String string
-	SByte Byte byte
-	Int16 UInt16 Int32 int UInt32 Int64 long UInt64 
-	Single Double double Decimal decimal 
-	DateTime TimeSpan
-	Guid
-	Math Convert
+With the default options, the following types and aliases are available:
 
-You can reference any other custom .NET type by using `Interpreter.Reference` method:
+```text
+Object object    Boolean bool    Char char       String string
+SByte sbyte      Byte byte       Int16 short     UInt16 ushort
+Int32 int        UInt32 uint     Int64 long      UInt64 ulong
+Single float     Double double   Decimal decimal
+DateTime         TimeSpan        Guid
+Math             Convert         Enumerable
+```
+
+Use `Interpreter.Reference` to make another .NET type available by name:
+
 ```csharp
 var target = new Interpreter().Reference(typeof(Uri));
 
@@ -157,8 +173,10 @@ Assert.That(target.Eval("Uri.UriSchemeHttp"), Is.EqualTo(Uri.UriSchemeHttp));
 ```
 
 ### Generate dynamic delegates
-You can use the `Interpreter.ParseAsDelegate<TDelegate>` method to directly parse an expression into a .NET delegate type that can be normally invoked. 
-In the example below I generate a `Func<Customer, bool>` delegate that can be used in a LINQ where expression.
+
+Use `Interpreter.ParseAsDelegate<TDelegate>` when you know the parameter and return types
+at compile time. This example creates a `Func<Customer, bool>` predicate for `Enumerable.Where`.
+
 ```csharp
 class Customer
 {
@@ -186,12 +204,12 @@ public void Linq_Where()
 	Assert.That(customers.Where(dynamicWhere).Count(), Is.EqualTo(1));
 }
 ```
-This is the preferred way to parse an expression when the parameters it can accept and the value it must return are known at compile time.
-
 ### Generate lambda expressions
-You can use the `Interpreter.ParseAsExpression<TDelegate>` method to directly parse an expression into a .NET lambda expression (`Expression<TDelegate>`). 
 
-In the example below I generate a `Expression<Func<Customer, bool>>` expression that can be used in a Queryable LINQ where expression or in any other place where an expression is required. Like Entity Framework or other similar libraries.
+Use `Interpreter.ParseAsExpression<TDelegate>` to build an `Expression<TDelegate>`
+rather than a compiled delegate. For example, `Queryable.Where` accepts an expression
+tree that a LINQ provider such as Entity Framework can inspect and translate.
+
 ```csharp
 class Customer
 {
@@ -221,11 +239,10 @@ public void Linq_Queryable_Expression_Where()
 ```
 
 ## Syntax and operators
-Statements can be written using a subset of the C# syntax. Here you can find a list of the supported expressions: 
+
+Dynamic Expresso supports a subset of C# expression syntax.
 
 ### Operators
-
-Supported operators:
 
 <table>
 	<thead>
@@ -235,10 +252,10 @@ Supported operators:
 	</thead>
 	<tbody>
 		<tr>
-			<td>Primary</td><td><code>x.y  f(x)  a[x]  new  typeof</code></td>
+			<td>Primary</td><td><code>x.y  f(x)  a[x]  x?.y  a?[x]  new  typeof  default(T)</code></td>
 		</tr>
 		<tr>
-			<td>Unary</td><td><code>+  -  !  (T)x</code></td>
+			<td>Unary</td><td><code>+  -  !  ~  (T)x</code></td>
 		</tr>
 		<tr>
 			<td>Multiplicative</td><td><code>*  /  %</code></td>
@@ -247,25 +264,31 @@ Supported operators:
 			<td>Additive</td><td><code>+  -</code></td>
 		</tr>
 		<tr>
+			<td>Shift</td><td><code>&lt;&lt;  &gt;&gt;</code></td>
+		</tr>
+		<tr>
 			<td>Relational and type testing</td><td><code>&lt;  &gt;  &lt;=  &gt;=  is  as</code></td>
 		</tr>
 		<tr>
 			<td>Equality</td><td><code>==  !=</code></td>
 		</tr>
 		<tr>
-			<td>Logical AND</td><td><code>&</code></td>
+			<td>Logical and bitwise AND</td><td><code>&amp;</code></td>
 		</tr>
 		<tr>
-			<td>Logical OR</td><td><code>|</code></td>
+			<td>Logical and bitwise XOR</td><td><code>^</code></td>
 		</tr>
 		<tr>
-			<td>Logical XOR</td><td><code>^</code></td>
+			<td>Logical and bitwise OR</td><td><code>|</code></td>
 		</tr>
 		<tr>
-			<td>Conditional AND</td><td><code>&&</code></td>
+			<td>Conditional AND</td><td><code>&amp;&amp;</code></td>
 		</tr>
 		<tr>
 			<td>Conditional OR</td><td><code>||</code></td>
+		</tr>
+		<tr>
+			<td>Null coalescing</td><td><code>??</code></td>
 		</tr>
 		<tr>
 			<td>Conditional</td><td><code>?:</code></td>
@@ -273,21 +296,18 @@ Supported operators:
 		<tr>
 			<td>Assignment</td><td><code>=</code></td>
 		</tr>
-		<tr>
-			<td>Null coalescing</td><td><code>??</code></td>
-		</tr>
 	</tbody>
 </table>
 
-Operators precedence is respected following [C# rules (Operator precedence and associativity)](https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/operators/).
-
-Some operators, like the assignment operator, can be disabled for security reason.
+Use parentheses to make the order of evaluation explicit when combining operators.
+You can [disable assignment](#security) without disabling equality comparisons.
 
 ### Literals
+
 <table>
 	<thead>
 		<tr>
-			<th>Category</th><th>Operators</th>
+			<th>Category</th><th>Examples or suffixes</th>
 		</tr>
 	</thead>
 	<tbody>
@@ -301,12 +321,14 @@ Some operators, like the assignment operator, can be disabled for security reaso
 			<td>Integer literal suffixes</td><td><code>u l ul lu</code></td>
 		</tr>
 		<tr>
-			<td>String/char</td><td><code>""  ''</code></td>
+			<td>String and character literals</td><td><code>"text"  'a'</code></td>
 		</tr>
 	</tbody>
 </table>
 
-The following character escape sequences are supported inside string or char literals:
+Integer literals can also use hexadecimal (`0xFF`) or binary (`0b101`) notation.
+
+String and character literals support the following escape sequences:
 
 - `\'` - single quote, needed for character literals
 - `\"` - double quote, needed for string literals
@@ -318,51 +340,45 @@ The following character escape sequences are supported inside string or char lit
 - `\n` - New line (character 10)
 - `\r` - Carriage return (character 13)
 - `\t` - Horizontal tab (character 9)
-- `\v` - Vertical quote (character 11)
+- `\v` - Vertical tab (character 11)
 - `\uXXXX` - Unicode character with the hex code XXXX (for example `\u00E9`)
 - `\UXXXXXXXX` - Unicode character with the hex code XXXXXXXX, which can be outside the BMP in string literals (for example `\U0001F600`)
 - `\xX` to `\xXXXX` - Unicode character with a hex code of one to four digits (for example `\x41`)
 
-### Type's members invocation
+### Accessing members and calling constructors
 
-Any standard .NET method, field, property or constructor can be invoked.
+Expressions can read public fields and properties, invoke methods and call constructors
+on available types, subject to the [security restrictions](#security).
+
 ```csharp
-var service = new MyTestService();
-var context = new MyTestContext();
-
 var target = new Interpreter()
-  .SetVariable("x", service)
-  .SetVariable("this", context);
+    .SetVariable("x", "hello")
+    .SetVariable("this", new DateTime(2015, 1, 24));
 
-Assert.That(target.Eval("x.HelloWorld()"), Is.EqualTo(service.HelloWorld()));
-Assert.That(target.Eval("x.AProperty"), Is.EqualTo(service.AProperty));
-Assert.That(target.Eval("x.AField"), Is.EqualTo(service.AField));
+Assert.That(target.Eval("x.ToUpperInvariant()"), Is.EqualTo("HELLO"));
+Assert.That(target.Eval("x.Length"), Is.EqualTo(5));
+Assert.That(target.Eval("Year"), Is.EqualTo(2015));
+Assert.That(target.Eval("new DateTime(2015, 1, 24)"), Is.EqualTo(new DateTime(2015, 1, 24)));
+```
 
-// implicit context reference
-Assert.That(target.Eval("GetContextId()"), Is.EqualTo(context.GetContextId()));
-Assert.That(target.Eval("ContextName"), Is.EqualTo(context.ContextName));
-Assert.That(target.Eval("ContextField"), Is.EqualTo(context.ContextField));
-```
-```csharp
-var target = new Interpreter();
-Assert.That(target.Eval("new DateTime(2015, 1, 24)"), Is.EqualTo(new DateTime(2015, 1, 24));
-```
 Dynamic Expresso also supports:
 
-- Extension methods
+- Indexers, such as `array[0]`
+- Generic method calls with inferred type arguments
+- Methods with a `params` array
+- Array, object and collection initializers, such as `new int[] { 1, 2 }`
+- Extension methods on referenced types, including `Enumerable` by default
+
 ```csharp
-var x = new int[] { 10, 30, 4 };
-var target = new Interpreter()
-	.Reference(typeof(System.Linq.Enumerable))
-	.SetVariable("x", x);
+var x = new[] { 10, 30, 4 };
+var target = new Interpreter().SetVariable("x", x);
 Assert.That(target.Eval("x.Count()"), Is.EqualTo(x.Count()));
 ```
-- Indexer methods (like `array[0]`)
-- Generics, only partially supported (only implicit, you cannot invoke an explicit generic method)
-- Params array (see C# `params` keyword)
 
 ### Lambda expressions
-Dynamic Expresso has partial supports of lambda expressions. For example, you can use any Linq method:
+
+Parsing lambda syntax (`=>`) is optional and disabled by default.
+Enable `InterpreterOptions.LambdaExpressions` to use lambdas in expressions such as this LINQ query:
 
 ```csharp
 var x = new string[] { "this", "is", "awesome" };
@@ -374,10 +390,7 @@ var results = target.Eval<IEnumerable<string>>("x.Where(str => str.Length > 5).S
 Assert.That(results, Is.EqualTo(new[] { "AWESOME" }));
 ```
 
-Note that parsing lambda expressions is disabled by default, because it has a slight performance cost.
-To enable them, you must set the `InterpreterOptions.LambdaExpressions` flag.
-
-It's also possible to create a delegate directly from a lambda expression:
+You can also evaluate a lambda expression directly as a delegate:
 
 ```csharp
 var options = InterpreterOptions.Default | InterpreterOptions.LambdaExpressions; // enable lambda expressions
@@ -385,12 +398,14 @@ var target = new Interpreter(options)
 	.SetVariable("increment", 3); // access a variable from the lambda expression
 
 var myFunc = target.Eval<Func<int, string, string>>("(i, str) => str.ToUpper() + (i + increment)");
-Assert.That(lambda.Invoke(5, "test"), Is.EqualTo("TEST8"));
+Assert.That(myFunc.Invoke(5, "test"), Is.EqualTo("TEST8"));
 ```
 
-### Case sensitive/insensitive
-By default all expressions are considered case sensitive (`VARX` is different than `varx`, as in C#).
-There is an option to use a case insensitive parser. For example:
+### Case sensitivity
+
+By default, identifiers are case-sensitive: `VARX` and `varx` are different names.
+Use `InterpreterOptions.DefaultCaseInsensitive` for case-insensitive lookup:
+
 ```csharp
 var target = new Interpreter(InterpreterOptions.DefaultCaseInsensitive);
 
@@ -403,32 +418,29 @@ Assert.That(target.Eval("x", parameters), Is.EqualTo(x));
 Assert.That(target.Eval("X", parameters), Is.EqualTo(x));
 ```
 
+## Identifier detection
 
+Use `Interpreter.DetectIdentifiers` to find known and unknown identifiers before
+parsing an expression. For example, you can prompt the user for missing parameter
+values. This step does not validate the expression's syntax.
 
-## Identifiers detection
-Sometimes you need to check which identifiers (variables, types, parameters) are used in expression before parsing it.
-Maybe because you want to validate it or you want to ask the user to enter parameters value of a given expression.
-Because if you parse an expression without the right parameter an exception is throwed.
-
-In these cases you can use `Interpreter.DetectIdentifiers` method to obtain a list of used identifiers, both known and unknown.
 ```csharp
 var target = new Interpreter();
 
 var detectedIdentifiers = target.DetectIdentifiers("x + y");
 
-Assert.That(detectedIdentifiers.UnknownIdentifiers, 
-        Is.EqualTo(new[] { "x", "y" });
+Assert.That(detectedIdentifiers.UnknownIdentifiers,
+        Is.EquivalentTo(new[] { "x", "y" }));
 ```
 
 For a referenced generic type, `DetectIdentifiers` uses the number of type arguments to select the definition.
 For example, if both `Tuple<>` and `Tuple<,>` are referenced, `new Tuple<int>(1)` reports `Tuple<>` and `int` as known types.
 
 ## Default number type
-In C #, numbers are usually interpreted as integers or doubles if they have decimal places.
 
-In some cases it may be useful to be able to configure the default type of numbers if no particular suffix is ​​specified: for example in financial calculations, where usually numbers are interpreted as decimal type.
-
-In these cases you can set the default number type using `Interpreter.SetDefaultNumberType`  method.
+By default, `45` is an `int` and `4.5` is a `double`. Use `Interpreter.SetDefaultNumberType`
+to change how the interpreter treats unsuffixed numbers. For example, use `decimal`
+for financial calculations:
 
 ```csharp
 var target = new Interpreter();
@@ -440,132 +452,118 @@ Assert.That(target.Eval("10/3"), Is.EqualTo(10M/3M)); // 3.33333333333 instead o
 ```
 
 ## Limitations
-Not every C# syntaxes are supported. Here some examples of NOT supported features:
 
-- Multiline expressions
-- for/foreach/while/do operators
-- Array/list/dictionary initialization
-- Explicit generic invocation (like `method<type>(arg)`) 
-- Lambda/delegate declaration (delegate and lamda are only supported as variables or parameters or as a return type of the expression)
-- Array/list/dictionary element assignment (set indexer operator)
-- Other operations on `dynamic` objects (only property, method invocation and index now are supported)
+Dynamic Expresso parses a single expression, not a complete C# program.
+It does not support statement blocks, loops (`for`, `foreach`, `while`, `do`)
+or explicit type arguments on method calls such as `Method<int>(arg)`.
+This last restriction does not apply to referenced generic types such as `List<int>`.
+
+Support for [lambda expressions](#lambda-expressions) and dynamic objects is partial.
+For example, you can use expression-bodied lambdas, but not statement-bodied lambdas.
 
 ## Exceptions
-If there is an error during the parsing always an exception of type `ParseException` is throwed. 
-`ParseException` has several specialization classes based on the type of error (UnknownIdentifierException, NoApplicableMethodException. ...).
+
+Syntax errors raise `DynamicExpresso.Exceptions.ParseException`. More specific
+exceptions include `UnknownIdentifierException` and `NoApplicableMethodException`.
+Errors during evaluation, such as an exception thrown by a method you expose,
+are distinct from parsing errors.
 
 ## Performance and multithreading
-The `Interpreter` class can be used by multiple threads but without modify it.
-In essence only get properties, `Parse` and `Eval` methods are thread safe. Other methods (`SetVariable`, `Reference`, ...) must be called in an initialization phase.
-`Lambda` and `Parameter` classes are completely thread safe.
 
-If you need to run the same expression multiple times with different parameters I suggest to parse it one time and then invoke the parsed expression multiple times.
+If you evaluate the same expression repeatedly, parse it once and reuse the
+resulting [lambda with different parameter values](#parameters).
+
+Configure an `Interpreter` before sharing it across threads. Multiple threads
+can call `Parse` and `Eval` concurrently as long as no thread changes the
+configuration. Do not call methods such as `SetVariable` or `Reference` during
+concurrent use. The thread safety of `Lambda` and `Parameter` does not extend
+to mutable objects or methods that you expose to expressions.
 
 ## Security
-If you allow an end user to write expression you must consider some security implications.
 
-Parsed expressions can access only the .NET types that you have referenced using the `Interpreter.Reference` method or types that you pass as a variable or parameter. 
-You must pay attention of what types you expose.
-In any case generated delegates are executed as any other delegate and standard security .NET rules can be applied (for more info see [Security in the .NET Framework](http://msdn.microsoft.com/en-us/library/fkytk30f.aspx)). 
+**Dynamic Expresso is not a security sandbox.** Expressions run with the permissions
+of the host application. When accepting user input, consider what callers can
+access through built-in types, referenced types, variables, parameters and functions,
+including objects returned by their members.
 
-If expressions test can be written directly by users you must ensure that only certain features are available. Here some guidelines:
+Assignment is enabled by default. To disable the `=` operator, use:
 
-For example you can disable assignment operators, to ensure that the user cannot change some values that you don't expect. 
-By default assignment operators are enables, by you can disable it using:
 ```csharp
 var target = new Interpreter().EnableAssignment(AssignmentOperators.None);
 ```
-From version 1.3 to prevent malicious users to call unexpected types or assemblies within an expression, 
-some reflection methods are blocked. For example you cannot write:
+
+This does not prevent calls to methods that modify state.
+
+By default, the interpreter restricts reflection on `Type` and `MemberInfo`.
+For example, it allows `typeof(double).Name` but rejects both of these expressions:
+
 ```csharp
 var target = new Interpreter();
-target.Eval("typeof(double).GetMethods()");
-// or
-target.Eval("typeof(double).Assembly");
+Assert.Throws<DynamicExpresso.Exceptions.ReflectionNotAllowedException>(
+    () => target.Eval("typeof(double).GetMethods()"));
+Assert.Throws<DynamicExpresso.Exceptions.ReflectionNotAllowedException>(
+    () => target.Eval("typeof(double).Assembly"));
 ```
-The only exception to this rule is the `Type.Name` property that is permitted for debugging reasons.
- To enable standard reflection features you can use `Interpreter.EnableReflection` method, like:
+
+If trusted expressions require reflection, you can enable it explicitly:
+
 ```csharp
 var target = new Interpreter().EnableReflection();
 ```
 
 ## Usage scenarios
-Here are some possible usage scenarios of Dynamic Expresso:
 
-- Programmable applications
-- Allow the user to inject customizable rules and logic without recompiling
-- Evaluate dynamic functions or commands
-- LINQ dynamic query
+- Let users define business rules without recompiling the application.
+- Evaluate formulas with values supplied at runtime.
+- Build LINQ filters from expressions entered by users.
 
 ## Future roadmap
 
-See [github open issues and milestones](https://github.com/dynamicexpresso/DynamicExpresso/issues).
+See the [open issues](https://github.com/dynamicexpresso/DynamicExpresso/issues)
+and [milestones](https://github.com/dynamicexpresso/DynamicExpresso/milestones).
 
 ## Help and support
 
-If you need help you can try one of the following:
-
-- [FAQ](https://github.com/dynamicexpresso/DynamicExpresso/wiki/FAQ) wiki page
-- github [official repository](https://github.com/dynamicexpresso/DynamicExpresso)
+See the [FAQ](https://github.com/dynamicexpresso/DynamicExpresso/wiki/FAQ)
+or visit the [GitHub repository](https://github.com/dynamicexpresso/DynamicExpresso).
 
 ## Maintainers
 
-Currently Dynamic Expresso is maintained by @davideicardi and @metoule.
+Dynamic Expresso is maintained by [@davideicardi](https://github.com/davideicardi) and [@metoule](https://github.com/metoule).
 
 ## Credits
 
-This project is based on two old works:
-- "Converting String expressions to Funcs with FunctionFactory by Matthew Abbott" (link not more available) 
-- DynamicQuery - Dynamic LINQ - Visual Studio 2008 sample: http://msdn.microsoft.com/en-us/vstudio/bb894665.aspx 
+Dynamic Expresso builds on two earlier works:
+
+- “Converting String Expressions to Funcs with FunctionFactory” by Matthew Abbott
+- DynamicQuery (Dynamic LINQ), a Visual Studio 2008 sample
 
 Thanks to all [contributors](https://github.com/dynamicexpresso/DynamicExpresso/graphs/contributors)!
 
-## Other resources or similar projects
-Below you can find a list of some similar projects that I have evaluated or that can be interesting to study. 
-For one reason or another none of these projects exactly fit my needs so I decided to write my own interpreter.
+## Other resources and related projects
 
-- Roslyn Project - Scripting API - https://github.com/dotnet/roslyn/wiki/Scripting-API-Samples
-	- This is the new Microsoft Official Compiler as a service library. I suggest to consider using Roslyin instead of DynamicExpresso for complex scenarios.
-- Mono.CSharp - C# Compiler Service and Runtime Evaulator - http://docs.go-mono.com/index.aspx?link=N%3AMono.CSharp
-- NCalc - Mathematical Expressions Evaluator for .NET - http://ncalc.codeplex.com/
-- David Wynne CSharpEval https://github.com/DavidWynne/CSharpEval
-- CSharp Eval http://csharp-eval.com/
-- C# Expression Evaluator http://csharpeval.codeplex.com/
-- Jint - Javascript interpreter for .NET - http://jint.codeplex.com/
-- Jurassic - Javascript compiler for .NET - http://jurassic.codeplex.com/
-- Javascrpt.net - javascript V8 engine - http://javascriptdotnet.codeplex.com/
-- CS-Script - http://www.csscript.net/
-- IronJS, IronRuby, IronPython
-- paxScript.NET http://eco148-88394.innterhost.net/paxscriptnet/
-- TagBites.Expressions - Roslyn-based C# expression parser and evaluator - https://github.com/TagBites/TagBites.Expressions
-  
-## Continuous Integration
+For more complex C# scripts, consider the [Roslyn scripting API](https://github.com/dotnet/roslyn/wiki/Scripting-API-Samples).
 
-A continuous integration pipeline is configured using Github Actions, see `.github/workflows` folder.
+Other related projects include:
 
-Whenever a new [Release](https://github.com/dynamicexpresso/DynamicExpresso/releases) is created, Nuget packages are published. For snapshot releases packages are published only to Github.
-For official releases packages are published to both GitHub and Nuget.
+- C# scripting and expression evaluation: Mono.CSharp, [CSharpEval](https://github.com/DavidWynne/CSharpEval), CSharp Eval, C# Expression Evaluator, CS-Script and [TagBites.Expressions](https://github.com/TagBites/TagBites.Expressions)
+- Mathematical expressions: [NCalc](https://github.com/ncalc/ncalc)
+- JavaScript: [Jint](https://github.com/sebastienros/jint), [Jurassic](https://github.com/paulbartrum/jurassic), JavaScript.NET and IronJS
+- Other scripting tools: IronRuby, IronPython and paxScript.NET
 
-## Compiling and run tests
+## Continuous integration
 
-To compile the solution you can run:
+[GitHub Actions](.github/workflows/ci.yml) builds and tests changes pushed to
+`master` and pull requests targeting `master`.
 
-	dotnet build DynamicExpresso.sln -c Release
+See [Releases and package publishing](CONTRIBUTING.md#releases-and-package-publishing)
+for details on snapshot and official releases.
 
-To create nuget packages:
+## Contributing
 
-	dotnet pack DynamicExpresso.sln -c Release
-
-To run unit tests:
-
-	dotnet test DynamicExpresso.sln -c Release
-
-or run unit tests for a specific project with a specific framework:
-
-	dotnet test DynamicExpresso.sln --no-restore -c Release --verbosity normal -f netcoreapp3.1
-
-Add `--logger:trx` to generate test results for VSTS.
+See the [contributor guide](CONTRIBUTING.md) for the project structure, design principles,
+[build and test commands](CONTRIBUTING.md#build-and-test), and pull request guidelines.
 
 ## Release notes
 
-See [releases page](https://github.com/dynamicexpresso/DynamicExpresso/releases).
+See the [releases page](https://github.com/dynamicexpresso/DynamicExpresso/releases).
