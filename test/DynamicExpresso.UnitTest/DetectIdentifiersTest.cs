@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -109,6 +110,45 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(
 				detectedIdentifiers.Identifiers.Select(p => p.Name).ToArray(),
 				Is.EqualTo(new[] { "x" }));
+		}
+
+		[Test]
+		public void Detect_referenced_generic_type_by_arity()
+		{
+			var target = new Interpreter()
+				.Reference(typeof(Tuple<>))
+				.Reference(typeof(Tuple<,>));
+
+			var detected = target.DetectIdentifiers("new Tuple<int>(1).Item1");
+
+			Assert.That(detected.UnknownIdentifiers, Is.Empty);
+			Assert.That(detected.Types.Select(t => t.Type), Is.EquivalentTo(new[] { typeof(Tuple<>), typeof(int) }));
+		}
+
+		[Test]
+		public void Detect_nested_generic_types_without_counting_inner_commas()
+		{
+			var target = new Interpreter()
+				.Reference(typeof(Tuple<>))
+				.Reference(typeof(Tuple<,>))
+				.Reference(typeof(Dictionary<,>));
+
+			var detected = target.DetectIdentifiers("typeof(Tuple <Dictionary<string, int[,]>>)");
+
+			Assert.That(detected.UnknownIdentifiers, Is.Empty);
+			Assert.That(detected.Types.Select(t => t.Type),
+				Is.EquivalentTo(new[] { typeof(Tuple<>), typeof(Dictionary<,>), typeof(string), typeof(int) }));
+		}
+
+		[TestCase("Tuple")]
+		[TestCase("Tuple < int")]
+		[TestCase("Tuple < 1 && 2 > 0")]
+		[TestCase("Tuple<int, string>")]
+		public void A_generic_type_requires_a_matching_argument_list(string expression)
+		{
+			var target = new Interpreter().Reference(typeof(Tuple<>));
+
+			Assert.That(target.DetectIdentifiers(expression).UnknownIdentifiers, Is.EqualTo(new[] { "Tuple" }));
 		}
 
 		[Test]

@@ -420,6 +420,9 @@ Assert.That(detectedIdentifiers.UnknownIdentifiers,
         Is.EqualTo(new[] { "x", "y" });
 ```
 
+For a referenced generic type, `DetectIdentifiers` uses the number of type arguments to select the definition.
+For example, if both `Tuple<>` and `Tuple<,>` are referenced, `new Tuple<int>(1)` reports `Tuple<>` and `int` as known types.
+
 ## Default number type
 In C #, numbers are usually interpreted as integers or doubles if they have decimal places.
 
