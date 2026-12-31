@@ -8,6 +8,7 @@ namespace DynamicExpresso.Reflection
 	internal static class ReflectionExtensions
 	{
 		public static readonly MethodInfo StringConcatMethod = GetStringConcatMethod();
+		public static readonly MethodInfo ObjectConcatMethod = GetObjectConcatMethod();
 		public static readonly MethodInfo ObjectToStringMethod = GetObjectToStringMethod();
 
 		public static DelegateInfo GetDelegateInfo(Type delegateType, params string[] parametersNames)
@@ -66,6 +67,17 @@ namespace DynamicExpresso.Reflection
 			if (methodInfo == null)
 			{
 				throw new Exception("String concat method not found");
+			}
+
+			return methodInfo;
+		}
+
+		private static MethodInfo GetObjectConcatMethod()
+		{
+			var methodInfo = typeof(string).GetMethod("Concat", new[] { typeof(object) });
+			if (methodInfo == null)
+			{
+				throw new Exception("Object concat method not found");
 			}
 
 			return methodInfo;

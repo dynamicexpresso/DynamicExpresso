@@ -288,16 +288,7 @@ namespace DynamicExpresso.Parsing
 			{
 				NextToken();
 				var exprRight = ParseExpressionSegment();
-				if (TypeUtils.IsNullableType(expr.Type))
-				{
-					// expr.HasValue ? expr.Value : exprRight
-					expr = GenerateConditional(GenerateGetNullableHasValue(expr), GenerateGetNullableValue(expr), exprRight, errorPos);
-				}
-				else
-				{
-					// expr == null ? exprRight : expr
-					expr = GenerateConditional(GenerateEqual(expr, ParserConstants.NullLiteralExpression), exprRight, expr, errorPos);
-				}
+				expr = GenerateCoalesce(expr, exprRight, errorPos);
 			}
 			else if (_token.id == TokenId.Question)
 			{
@@ -836,16 +827,6 @@ namespace DynamicExpresso.Parsing
 		}
 
 		/// <summary>
-		/// Generate a call to the HasValue property of the Nullable type */
-		/// </summary>
-		private Expression GenerateGetNullableHasValue(Expression expr)
-		{
-			if (!TypeUtils.IsNullableType(expr.Type))
-				return expr;
-			return GeneratePropertyOrFieldExpression(expr.Type, expr, _token.pos, "HasValue");
-		}
-
-		/// <summary>
 		/// Generate a call to the Value property of the Nullable type */
 		/// </summary>
 		private Expression GenerateGetNullableValue(Expression expr)
@@ -1363,6 +1344,30 @@ namespace DynamicExpresso.Parsing
 				}
 			}
 			return Expression.Condition(test, expr1, expr2);
+		}
+
+		private Expression GenerateCoalesce(Expression left, Expression right, int errorPos)
+		{
+			var valueType = Nullable.GetUnderlyingType(left.Type) ?? left.Type;
+
+			// Expression.Coalesce requires a typed left operand that can be null
+			if (left == ParserConstants.NullLiteralExpression || left is InterpreterExpression || (left.Type.IsValueType && left.Type == valueType))
+				return GenerateConditional(GenerateEqual(left, ParserConstants.NullLiteralExpression), right, left, errorPos);
+
+			// the operands are promoted like the branches of: left != null ? value : right
+			var value = Expression.Parameter(valueType);
+			var promoted = (ConditionalExpression)GenerateConditional(Expression.Constant(true), value, right, errorPos);
+
+			var type = promoted.Type;
+			if (type != valueType)
+			{
+				// keep the null of the left operand when it's converted
+				var canBeNull = !type.IsValueType || TypeUtils.IsNullableType(type);
+				left = Expression.Convert(left, canBeNull ? type : TypeUtils.MakeNullable(type));
+			}
+
+			// unlike a conditional expression, it evaluates the left operand only once
+			return Expression.Coalesce(left, promoted.IfFalse);
 		}
 
 		private Expression GenerateConditionalDynamic(Expression test, Expression expr1, Expression expr2, int errorPos)
@@ -2573,28 +2578,17 @@ namespace DynamicExpresso.Parsing
 				new[] { leftObj, rightObj });
 		}
 
-		private static Expression ToStringOrNull(Expression expression)
-		{
-			var nullableExpression = GenerateNullableTypeConversion(expression);
-
-			var expressionTypeNullConstant = Expression.Constant(null, nullableExpression.Type);
-			var stringNullConstant = Expression.Constant(null, typeof(string));
-
-			Expression condition = Expression.Equal(
-				nullableExpression,
-				expressionTypeNullConstant);
-
-			return Expression.Condition(
-				condition,
-				stringNullConstant,
-				Expression.Call(expression, ReflectionExtensions.ObjectToStringMethod));
-		}
-
 		private static Expression GenerateStringConcatOperand(Expression expression)
 		{
-			return expression.Type != typeof(string)
-				? ToStringOrNull(expression)
-				: expression;
+			if (expression.Type == typeof(string))
+				return expression;
+
+			// ToString returns an empty string for a nullable type without a value
+			if (expression.Type.IsValueType && expression.Type != typeof(void))
+				return Expression.Call(expression, ReflectionExtensions.ObjectToStringMethod);
+
+			// string.Concat(object) handles null, and evaluates the operand only once
+			return Expression.Call(ReflectionExtensions.ObjectConcatMethod, Expression.Convert(expression, typeof(object)));
 		}
 
 		private static Expression GenerateStaticMethodCall(string methodName, Expression left, Expression right)
