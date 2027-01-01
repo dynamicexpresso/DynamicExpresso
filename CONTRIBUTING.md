@@ -66,5 +66,5 @@ for an official release.
 | Snapshot | Yes | No |
 | Official | Yes | Yes |
 
-Manual runs default to a snapshot of `master`. To publish from a different
+Manual runs default to a snapshot of `main`. To publish from a different
 branch, tag or commit, set `ref`. For an official release, set `isSnapshot` to `false`.

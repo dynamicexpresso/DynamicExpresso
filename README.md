@@ -554,7 +554,7 @@ Other related projects include:
 ## Continuous integration
 
 [GitHub Actions](.github/workflows/ci.yml) builds and tests changes pushed to
-`master` and pull requests targeting `master`.
+`main` and pull requests targeting `main`.
 
 See [Releases and package publishing](CONTRIBUTING.md#releases-and-package-publishing)
 for details on snapshot and official releases.
