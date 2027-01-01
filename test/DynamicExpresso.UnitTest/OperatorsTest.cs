@@ -554,6 +554,36 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(interpreter.Eval("x * 2 ?? 50.5"), Is.EqualTo(50.5));
 		}
 
+		[TestCase("nextString() ?? \"z\"", "1")]
+		[TestCase("nextNullable() ?? 7", 1)]
+		[TestCase("nextNullable() ?? 7.5", 1.0)]
+		[TestCase("nextObject() ?? \"z\"", 1)]
+		[TestCase("noString() ?? \"z\"", "z")]
+		[TestCase("noNullable() ?? 7", 7)]
+		[TestCase("noNullable() ?? 7.5", 7.5)]
+		[TestCase("\"n\" + nextInt()", "n1")]
+		[TestCase("nextInt() + \"n\"", "1n")]
+		[TestCase("\"n\" + nextNullable()", "n1")]
+		[TestCase("\"n\" + nextObject()", "n1")]
+		[TestCase("\"n\" + noNullable()", "n")]
+		public void Operand_is_evaluated_once(string expression, object expected)
+		{
+			var calls = 0;
+			var interpreter = new Interpreter();
+			interpreter.SetFunction("nextInt", (Func<int>)(() => ++calls));
+			interpreter.SetFunction("nextNullable", (Func<int?>)(() => ++calls));
+			interpreter.SetFunction("nextObject", (Func<object>)(() => ++calls));
+			interpreter.SetFunction("nextString", (Func<string>)(() => (++calls).ToString()));
+			interpreter.SetFunction("noNullable", (Func<int?>)(() => { calls++; return null; }));
+			interpreter.SetFunction("noString", (Func<string>)(() => { calls++; return null; }));
+
+			var result = interpreter.Eval(expression);
+
+			Assert.That(result, Is.TypeOf(expected.GetType()));
+			Assert.That(result, Is.EqualTo(expected));
+			Assert.That(calls, Is.EqualTo(1));
+		}
+
 		// ReSharper disable once UnusedAutoPropertyAccessor.Local
 		private class TypeWithProperty { public int Property1 { get; set; } public int Property2 { get; set; } }
 
