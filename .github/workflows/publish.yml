@@ -1,48 +1,73 @@
 name: Publish packages
 on:
   release: # on new releases
-    types: [created]
+    types: [published]
   workflow_dispatch: # manual event
     inputs:
       ref:
-        description: 'The branch, tag or SHA to checkout'
+        description: 'The branch, tag or SHA to check out'
         required: true
         default: 'master'
       isSnapshot:
-        description: 'Is snapshot release? Set to false if this is an official release'
+        description: 'Publish a snapshot to GitHub Packages only'
         required: true
-        default: 'true'
+        type: boolean
+        default: true
 jobs:
   publish-nuget:
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # enable GitHub OIDC token issuance for this job
+
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
       with:
-        ref: "${{ github.event.inputs.ref }}"
+        ref: "${{ inputs.ref }}"
         fetch-depth: '0' # all
+
     - name: Setup .NET 10.0
-      uses: actions/setup-dotnet@v4
+      uses: actions/setup-dotnet@v6
       with:
         dotnet-version: '10.0.x'
+
     - name: Setup gitversion
       run: dotnet tool install --global GitVersion.Tool --version 7.0.1
+
     - name: Calculate version
       id: calc_version
       run: |
         GITVERSION=$(dotnet-gitversion --output json --show-variable FullSemVer)
         echo "PROJECT_VERSION=$GITVERSION" >> "$GITHUB_OUTPUT"
+
     - name: Restore packages
       run: dotnet restore DynamicExpresso.sln
+
     - name: Build
       run: dotnet build DynamicExpresso.sln --no-restore -c Release /p:Version=${{steps.calc_version.outputs.PROJECT_VERSION}}
+
     - name: Test .NET 10.0
       run: dotnet test DynamicExpresso.sln --no-build --no-restore -c Release /p:Version=${{steps.calc_version.outputs.PROJECT_VERSION}} --verbosity normal -f net10.0
-    - name: Setup nuget sources
+
+    - name: Set up GitHub Packages
       run: dotnet nuget add source --name github "https://nuget.pkg.github.com/dynamicexpresso/index.json"
+
+    # NuGet strips build metadata from filenames; isolate the pack output instead.
     - name: Pack
-      run: dotnet pack DynamicExpresso.sln --no-build --no-restore -c Release /p:Version=${{steps.calc_version.outputs.PROJECT_VERSION}} -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg
-    - name: Publish to github
-      run: dotnet nuget push "src/DynamicExpresso.Core/bin/Release/DynamicExpresso.Core.${{steps.calc_version.outputs.PROJECT_VERSION}}.nupkg" --source "github" --api-key ${{ secrets.GITHUB_TOKEN }}
+      run: dotnet pack src/DynamicExpresso.Core --no-build --no-restore -c Release /p:Version=${{steps.calc_version.outputs.PROJECT_VERSION}} -p:IncludeSymbols=true -p:SymbolPackageFormat=snupkg --output "$RUNNER_TEMP/packages"
+
+    - name: Publish to GitHub Packages
+      run: dotnet nuget push "$RUNNER_TEMP/packages/*.nupkg" --skip-duplicate --source "github" --api-key ${{ secrets.GITHUB_TOKEN }}
+
+    # Get a short-lived NuGet API key
+    - name: NuGet login (OIDC → temp API key)
+      if: ${{ github.event_name == 'release' || inputs.isSnapshot == false }}
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
     - name: Publish to nuget.org
-      if: ${{ github.event.inputs.isSnapshot != 'true' }}
-      run: dotnet nuget push "src/DynamicExpresso.Core/bin/Release/DynamicExpresso.Core.${{steps.calc_version.outputs.PROJECT_VERSION}}.nupkg" --source "nuget.org" --api-key ${{ secrets.NUGET_KEY }}
+      if: ${{ github.event_name == 'release' || inputs.isSnapshot == false }}
+      run: dotnet nuget push "$RUNNER_TEMP/packages/*.nupkg" --skip-duplicate --api-key ${{steps.login.outputs.NUGET_API_KEY}} --source https://api.nuget.org/v3/index.json
