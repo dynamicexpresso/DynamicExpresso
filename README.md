@@ -9,7 +9,7 @@ reuse it with different inputs, or pass it to a LINQ provider.
 
 The library targets .NET Standard 2.0. CI runs tests on .NET 8, 9, 10 and .NET Framework 4.6.2.
 
-![Dynamic Expresso workflow](docs/workflow.png)
+![Dynamic Expresso workflow](https://raw.githubusercontent.com/dynamicexpresso/DynamicExpresso/main/docs/workflow.png)
 
 ## Live demo
 
@@ -59,7 +59,7 @@ var count = prices.Count(predicate); // 2
 - Optional [lambda syntax](#lambda-expressions) and [case-insensitive lookup](#case-sensitivity)
 - [Identifier detection](#identifier-detection) before parsing
 
-Dynamic Expresso is open source under the [MIT license](LICENSE).
+Dynamic Expresso is open source under the [MIT license](https://github.com/dynamicexpresso/DynamicExpresso/blob/main/LICENSE).
 The examples below use NUnit assertions to show expected results.
 
 ### Return value
@@ -553,16 +553,16 @@ Other related projects include:
 
 ## Continuous integration
 
-[GitHub Actions](.github/workflows/ci.yml) builds and tests changes pushed to
+[GitHub Actions](https://github.com/dynamicexpresso/DynamicExpresso/actions/workflows/ci.yml) builds and tests changes pushed to
 `main` and pull requests targeting `main`.
 
-See [Releases and package publishing](CONTRIBUTING.md#releases-and-package-publishing)
+See [Releases and package publishing](https://github.com/dynamicexpresso/DynamicExpresso/blob/main/CONTRIBUTING.md#releases-and-package-publishing)
 for details on snapshot and official releases.
 
 ## Contributing
 
-See the [contributor guide](CONTRIBUTING.md) for the project structure, design principles,
-[build and test commands](CONTRIBUTING.md#build-and-test), and pull request guidelines.
+See the [contributor guide](https://github.com/dynamicexpresso/DynamicExpresso/blob/main/CONTRIBUTING.md) for the project structure, design principles,
+[build and test commands](https://github.com/dynamicexpresso/DynamicExpresso/blob/main/CONTRIBUTING.md#build-and-test), and pull request guidelines.
 
 ## Release notes
 
