@@ -1,0 +1,50 @@
+name: Web shell
+
+on:
+  pull_request:
+    paths:
+      - 'sample/DynamicExpressoWebShell/**'
+      - 'test/DynamicExpressoWebShell/**'
+      - '.github/workflows/webshell.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet publish sample/DynamicExpressoWebShell -c Release -o dist
+      - name: Test the published shell in Chrome
+        run: |
+          npm install --no-save --ignore-scripts playwright-core@1.66.1
+          mkdir preview
+          mv dist/wwwroot preview/DynamicExpresso
+          python3 -m http.server 5184 --bind 127.0.0.1 --directory preview &
+          trap 'kill $!' EXIT
+          node test/DynamicExpressoWebShell/smoke.mjs
+      - uses: actions/upload-pages-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        with:
+          path: preview/DynamicExpresso
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

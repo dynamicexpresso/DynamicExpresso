@@ -1,38 +1,21 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
-	<PropertyGroup>
-		<TargetFramework>net5.0</TargetFramework>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Expressions and result serialization discover members at runtime. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- SDK 10.0.116 otherwise emits the HotReload browser assembly twice in Debug. -->
+    <WasmEnableHotReload>false</WasmEnableHotReload>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
 
-		<IsPackable>false</IsPackable>
-	</PropertyGroup>
-
-	<ItemGroup>
-		<PackageReference Include="Microsoft.VisualStudio.Web.BrowserLink" Version="2.2.0" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <Folder Include="Views\Shared\" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <None Include="wwwroot\Content\bootstrap-responsive.css" />
-	  <None Include="wwwroot\Content\bootstrap-responsive.min.css" />
-	  <None Include="wwwroot\Content\bootstrap.css" />
-	  <None Include="wwwroot\Content\bootstrap.min.css" />
-	  <None Include="wwwroot\Content\images\glyphicons-halflings-white.png" />
-	  <None Include="wwwroot\Content\images\glyphicons-halflings.png" />
-	  <None Include="wwwroot\Content\webshell.css" />
-	  <None Include="wwwroot\Scripts\bootstrap.js" />
-	  <None Include="wwwroot\Scripts\bootstrap.min.js" />
-	  <None Include="wwwroot\Scripts\jquery-1.9.0.intellisense.js" />
-	  <None Include="wwwroot\Scripts\jquery-1.9.0.js" />
-	  <None Include="wwwroot\Scripts\jquery-1.9.0.min.js" />
-	  <None Include="wwwroot\Scripts\jquery-1.9.0.min.map" />
-	  <None Include="wwwroot\Scripts\webshell.js" />
-	</ItemGroup>
-
-	<ItemGroup>
-	  <ProjectReference Include="..\..\src\DynamicExpresso.Core\DynamicExpresso.Core.csproj" />
-	</ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="DynamicExpresso.Core" Version="2.20.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.16" PrivateAssets="all" />
+  </ItemGroup>
 
 </Project>
