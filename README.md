@@ -13,7 +13,13 @@ The library targets .NET Standard 2.0. CI runs tests on .NET 8, 9, 10 and .NET F
 
 ## Live demo
 
-[Try Dynamic Expresso in your browser](https://dynamic-expresso.azurewebsites.net/).
+[Try Dynamic Expresso in your browser](https://dynamicexpresso.github.io/DynamicExpresso/).
+
+Blazor WebAssembly is a promising option for evaluating expressions directly
+in the browser. The [Web Shell sample](sample/DynamicExpressoWebShell/README.md)
+uses the standard NuGet package with trimming disabled so that members accessed
+by reflection remain available. Browser support hasn't been tested extensively,
+so verify the expressions you rely on in your published app.
 
 ## Quick start
 

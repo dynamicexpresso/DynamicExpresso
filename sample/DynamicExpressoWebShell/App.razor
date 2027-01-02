@@ -1,0 +1,109 @@
+@using DynamicExpressoWebShell.Services
+@using Microsoft.AspNetCore.Components.Web
+
+<header>
+	<nav>
+		<strong><span aria-hidden="true">&gt;_</span> Dynamic Expresso</strong>
+		<a href="https://github.com/dynamicexpresso/DynamicExpresso#readme">Documentation ↗</a>
+		<a href="https://github.com/dynamicexpresso/DynamicExpresso">GitHub ↗</a>
+	</nav>
+</header>
+<main>
+	<h1>C# Web Shell <small>v@(WebShell.Version)</small></h1>
+	<p>Try a C# expression or save a variable with <code>x = 21</code>, then run <code>x * 2</code>. Variables and history stay in this tab.</p>
+	<div class="workspace">
+		<section aria-label="Shell">
+			<form @onsubmit="Run" @onsubmit:preventDefault>
+				<label for="expression">Expression</label>
+				<div class="prompt">
+					<span aria-hidden="true">❯</span>
+					<input id="expression" @ref="input" @bind="expression" @bind:event="oninput"
+						@onkeydown="Navigate" spellcheck="false" autocomplete="off" autocapitalize="off"
+						placeholder="Enter an expression" autofocus />
+					<button class="run" disabled="@(string.IsNullOrWhiteSpace(expression) || expression.Length > WebShell.ExpressionLimit)">▶ Run</button>
+				</div>
+				<div class="hint"><span>Enter to run · ↑ ↓ History</span><span class="@(expression.Length > WebShell.ExpressionLimit ? "error" : "")">@expression.Length / @WebShell.ExpressionLimit</span></div>
+			</form>
+			<div class="bar">
+				<h2>Output</h2>
+				<button @onclick="Clear">Clear session</button>
+			</div>
+			<div class="output" aria-live="polite">
+				@if (entries.Count == 0)
+				{
+					<p>Run an expression to see its JSON result here.</p>
+				}
+				@foreach (var entry in entries)
+				{
+					<article>
+						<code>❯ @entry.Expression</code>
+						<pre class="@(entry.Success ? "result" : "error")">@(entry.Success ? "" : "Error: ")@entry.Result</pre>
+					</article>
+				}
+			</div>
+		</section>
+		<aside>
+			<h2>Examples</h2>
+			<p>Select one to edit or run.</p>
+			@foreach (var example in examples)
+			{
+				<button @onclick="() => Load(example)"><code>@example</code><span aria-hidden="true">↖</span></button>
+			}
+		</aside>
+	</div>
+	<p class="note">The shell supports a <a href="https://github.com/dynamicexpresso/DynamicExpresso#limitations">subset of C#</a>.
+		Only run expressions you trust. Expensive operations can freeze this tab.</p>
+</main>
+
+@code {
+	private static readonly string[] examples = [
+		"5 + 2 * 8 / (80 + 9.9)", "Math.Sqrt(81)", "\"Hello\" + \" world!\"",
+		"x = 21", "x * 2",
+		"DateTime.Now.AddDays(30)", "new DateTime(2020, 2, 13)",
+		"typeof(double).Name", "Commands.Count", "Commands.GetLastCommands()", "Commands.Clear()"
+	];
+
+	private sealed record Entry(string Expression, bool Success, string Result);
+	private readonly List<Entry> entries = new();
+	private WebShell shell = new();
+	private ElementReference input;
+	private string expression = examples[0];
+	private string draft = "";
+	private int position = -1;
+
+	private async Task Run()
+	{
+		var (success, result) = shell.Eval(expression);
+		entries.Insert(0, new Entry(expression, success, result));
+		if (entries.Count > WebShell.HistoryLimit)
+			entries.RemoveAt(entries.Count - 1);
+
+		await Load("");
+	}
+
+	private async Task Load(string value)
+	{
+		position = -1;
+		draft = "";
+		expression = value;
+		await input.FocusAsync();
+	}
+
+	private async Task Clear()
+	{
+		shell = new();
+		entries.Clear();
+		await Load("");
+	}
+
+	private void Navigate(KeyboardEventArgs args)
+	{
+		if (args.Key is not ("ArrowUp" or "ArrowDown"))
+			return;
+
+		if (position == -1)
+			draft = expression;
+		position = Math.Clamp(position + (args.Key == "ArrowUp" ? 1 : -1), -1, entries.Count - 1);
+		expression = position == -1 ? draft : entries[position].Expression;
+	}
+}

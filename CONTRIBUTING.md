@@ -33,7 +33,7 @@ To package an existing Release build without rebuilding, run
 - [Parser](src/DynamicExpresso.Core/Parsing/Parser.cs) turns expression text into .NET expression trees.
 - [MethodResolution](src/DynamicExpresso.Core/Resolution/MethodResolution.cs) handles overload resolution.
 - [Unit tests](test/DynamicExpresso.UnitTest) show how the interpreter handles supported expressions and reports errors.
-- [Web shell](sample/DynamicExpressoWebShell) is a sample application for trying expressions interactively.
+- [Web shell](sample/DynamicExpressoWebShell/README.md) is a sample application for trying expressions interactively.
 
 ## Design principles
 
