@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using DynamicExpresso.Exceptions;
 using NUnit.Framework;
@@ -26,6 +27,34 @@ namespace DynamicExpresso.UnitTest
 			target.Reference(typeof(Uri));
 
 			Assert.That(target.Eval("new Uri(\"http://www.google.com\")"), Is.EqualTo(new Uri("http://www.google.com")));
+		}
+
+		[Test]
+		public void New_Of_Struct_Without_Arguments()
+		{
+			var target = new Interpreter();
+			target.Reference(typeof(MyStruct));
+
+			Assert.That(target.Eval("new DateTime()"), Is.EqualTo(new DateTime()));
+			Assert.That(target.Eval("new Guid()"), Is.EqualTo(new Guid()));
+			Assert.That(target.Eval("new int()"), Is.EqualTo(0));
+			Assert.That(target.Eval("new MyStruct()"), Is.EqualTo(new MyStruct()));
+			Assert.That(target.Eval("new MyStruct { X = 2 }.X"), Is.EqualTo(2));
+			// a constructor with arguments is still matched as before
+			Assert.That(target.Eval("new MyStruct(3).X"), Is.EqualTo(3));
+			Assert.Throws<ParseException>(() => target.Parse("new MyStruct(\"a\")"));
+			target.Reference(typeof(Uri));
+			Assert.Throws<ParseException>(() => target.Parse("new Uri()"));
+		}
+
+		[Test]
+		public void New_Of_Open_Generic_Struct()
+		{
+			var target = new Interpreter()
+				.Reference(typeof(KeyValuePair<,>));
+
+			Assert.Throws<ParseException>(() => target.Parse("new KeyValuePair<,>()"));
+			Assert.That(target.Eval("new KeyValuePair<int, string>()"), Is.EqualTo(new KeyValuePair<int, string>()));
 		}
 
 		[Test]
@@ -353,6 +382,16 @@ namespace DynamicExpresso.UnitTest
 			Assert.That(list[0], Is.EqualTo("Func"));
 		}
 
+
+		private struct MyStruct
+		{
+			public int X;
+
+			public MyStruct(int x)
+			{
+				X = x;
+			}
+		}
 
 		private class MyClass
 		{

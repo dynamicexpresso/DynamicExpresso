@@ -1414,15 +1414,24 @@ namespace DynamicExpresso.Parsing
 				ValidateToken(TokenId.OpenCurlyBracket, ErrorMessages.OpenCurlyBracketExpected);
 			}
 
-			var applicableConstructors = MethodResolution.FindBestMethod(newType.GetConstructors(), args);
-			if (applicableConstructors.Count == 0)
-				throw ParseException.Create(_token.pos, ErrorMessages.NoApplicableConstructor, newType);
+			NewExpression newExpr;
+			if (args.Length == 0 && newType.IsValueType && !newType.ContainsGenericParameters && newType.GetConstructor(Type.EmptyTypes) == null)
+			{
+				// like C#, a struct can always be created without arguments, even if no constructor declares it
+				newExpr = Expression.New(newType);
+			}
+			else
+			{
+				var applicableConstructors = MethodResolution.FindBestMethod(newType.GetConstructors(), args);
+				if (applicableConstructors.Count == 0)
+					throw ParseException.Create(_token.pos, ErrorMessages.NoApplicableConstructor, newType);
 
-			if (applicableConstructors.Count > 1)
-				throw ParseException.Create(_token.pos, ErrorMessages.AmbiguousConstructorInvocation, newType);
+				if (applicableConstructors.Count > 1)
+					throw ParseException.Create(_token.pos, ErrorMessages.AmbiguousConstructorInvocation, newType);
 
-			var constructor = applicableConstructors[0];
-			var newExpr = Expression.New((ConstructorInfo)constructor.MethodBase, constructor.PromotedParameters);
+				var constructor = applicableConstructors[0];
+				newExpr = Expression.New((ConstructorInfo)constructor.MethodBase, constructor.PromotedParameters);
+			}
 
 			if (_token.id == TokenId.OpenCurlyBracket)
 				return ParseWithObjectInitializer(newExpr, newType);
