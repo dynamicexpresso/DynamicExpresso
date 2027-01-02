@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using DynamicExpresso.Exceptions;
 using NUnit.Framework;
@@ -44,6 +45,16 @@ namespace DynamicExpresso.UnitTest
 			Assert.Throws<ParseException>(() => target.Parse("new MyStruct(\"a\")"));
 			target.Reference(typeof(Uri));
 			Assert.Throws<ParseException>(() => target.Parse("new Uri()"));
+		}
+
+		[Test]
+		public void New_Of_Open_Generic_Struct()
+		{
+			var target = new Interpreter()
+				.Reference(typeof(KeyValuePair<,>));
+
+			Assert.Throws<ParseException>(() => target.Parse("new KeyValuePair<,>()"));
+			Assert.That(target.Eval("new KeyValuePair<int, string>()"), Is.EqualTo(new KeyValuePair<int, string>()));
 		}
 
 		[Test]

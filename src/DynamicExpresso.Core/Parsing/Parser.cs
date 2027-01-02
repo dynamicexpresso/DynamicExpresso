@@ -1415,7 +1415,7 @@ namespace DynamicExpresso.Parsing
 			}
 
 			NewExpression newExpr;
-			if (args.Length == 0 && newType.IsValueType && newType.GetConstructor(Type.EmptyTypes) == null)
+			if (args.Length == 0 && newType.IsValueType && !newType.ContainsGenericParameters && newType.GetConstructor(Type.EmptyTypes) == null)
 			{
 				// like C#, a struct can always be created without arguments, even if no constructor declares it
 				newExpr = Expression.New(newType);
